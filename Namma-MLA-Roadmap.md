@@ -20,6 +20,21 @@ tenancy" rule holds), but honors the vision through cheap **naming hygiene**:
 
 The demo is still dressed as one specific MLA office. Only the internals stay neutral.
 
+## Stack (decided 10 Aug 2026)
+
+One TypeScript app, managed data layer, always-on host.
+
+| Layer | Pick | Why |
+|---|---|---|
+| Language | TypeScript everywhere | One language for webhook + dashboard; best AI-assisted code quality. |
+| App | Next.js | React dashboard + API routes for the Meta webhook in one project. |
+| Database | Postgres via Supabase | Relational model (Ticket/Issue/StatusEvent); free tier. |
+| Audio storage | Supabase Storage bucket | Voice notes, never deleted, kept out of the DB. |
+| ORM | Drizzle | Types the PRD data model cleanly. |
+| Hosting | Railway (always-on) | Persistent process for the inbound queue, outbound retry/backoff, rate limiting; gives the public HTTPS URL Meta's webhook needs. |
+
+`run_bakeoff.py` stays a standalone Python calibration tool; it does not need to match the app language.
+
 ## The one rule that orders everything
 
 Do not write bot code until the ASR bake-off is done. The Tamil transcription
@@ -64,7 +79,8 @@ Nothing here is code you keep. It is the set of answers that make the rest build
 Build the skeleton first. This is the part that must be right, because merge/split
 depends on it and it is the hardest thing to change later.
 
-- [ ] Stand up the five entities exactly as the PRD §7 sketch: `Citizen`, `Ticket`, `Issue`, `StatusEvent`, `OutboundMessage`.
+- [ ] Scaffold the Next.js (TypeScript) app, Supabase project (Postgres + storage bucket), and Drizzle. Push to the repo.
+- [ ] Stand up the five entities exactly as the PRD §7 sketch: `Citizen`, `Ticket`, `Issue`, `StatusEvent`, `OutboundMessage`, as Drizzle schema.
 - [ ] Enforce the core rule in the schema: **Ticket and Issue are separate**. Status lives on Issue and propagates to Tickets.
 - [ ] `StatusEvent` and `OutboundMessage` are append-only logs. No mutable status history.
 - [ ] Ticket ID generator: `TN-` + 4 digits, from a counter that a demo reset never rewinds.
