@@ -2,8 +2,9 @@
 
 > Read this before touching anything. It exists so a fresh session doesn't re-litigate settled decisions or drift from the point of the product.
 
-**Last updated:** 10 August 2026
+**Last updated:** 11 August 2026
 **Owner:** Nirmal Raj — Tamil Nadu, works in real estate + freelance digital marketing; runs a political consulting brand, Think Politically.
+**Repo:** github.com/nirmal0431/namma-mla-prototype (private). App code in `web/`. Build roadmap in `Namma-MLA-Roadmap.md`.
 **Builder skill level:** not a professional developer. Builds with AI assistance (Claude Code, Codex). Prefers direct, concise, structured answers. Assume unfamiliarity with backend infrastructure conventions — explain non-obvious ops decisions, don't assume DevOps fluency.
 
 ---
@@ -24,6 +25,8 @@ This is the single most important fact about the project. It means:
 - The purpose of the build is to win a 90-day pilot in a meeting. Optimise for demo-ability, not scale.
 
 Anything that assumes a live deployment (real auth, DPDP consent flow, multi-user, SLA alerting) is **v2, gated on a signed office commitment**. Do not build it now.
+
+**Build progress (11 Aug 2026):** Phase 0 (decisions) and Phase 1 (data model + seed) done. Repo connected. Supabase project live (data model + seeded demo data + RLS). Next: Phase 2, the staff dashboard. See the roadmap for detail.
 
 ---
 
@@ -51,6 +54,8 @@ The product does **not** make government act faster. It makes requests legible, 
 | **Emergency routing is MVP, not v2.** | If someone reports a medical or violence emergency, the reply points to emergency services. A grievance bot must never be the only thing between someone and help. |
 | **No auto-filing into government portals (1100, district portals).** | No public API, CAPTCHAs, brittle. A human files. Frame as a feature — the office keeps control. |
 | **One constituency. No tenancy.** | Don't build multi-tenant abstractions. |
+| **Scales later to councillors + panchayat leaders, but not now.** | Bigger market (tens of thousands vs 234 MLAs). Prototype stays a single focused MLA demo; only "naming hygiene" now — neutral terms ("office"/"representative"), categories/wards as data. No tenancy or role system until pilots justify it. |
+| **8 categories + 4 wards frozen (as data).** | Categories: Water, Electricity, Roads, Drainage/Sanitation, Ration/PDS, Pension/Welfare, Certificates/Patta, Other. Wards are neutral demo placeholders (Gandhi/Kaveri/Thendral/Meenakshi Nagar), swappable when a real constituency is chosen. |
 | **Nothing public-facing.** | No published stats, no citizen-visible aggregates. Nothing an opponent can screenshot. |
 
 ---
@@ -101,10 +106,11 @@ Guardrails: ≥300 tickets over 90 days · median time to first status change <4
 
 ## Technical shape
 
-**Stack is not fully decided.** What's fixed:
+**Stack decided (11 Aug 2026):**
 
-- WhatsApp Business API via a BSP (AiSensy / Interakt / Gupshup — not decided)
-- Tamil ASR provider **not decided** — Bhashini vs Sarvam vs Whisper. Bake-off needed on 30 real Tamil samples before building. This decision sets the confidence threshold, cost, and whether Tanglish works at all.
+- **App:** TypeScript / Next.js (App Router) in `web/`. Postgres via **Supabase** (free tier, ap-south-1/Mumbai). **Drizzle** ORM. Always-on hosting (Railway) planned.
+- **WhatsApp:** **Meta WhatsApp Cloud API direct — no BSP.** Free API, first-class voice-media webhooks, self-hosted webhook. Sender is a **new dedicated number** on the Cloud API (bought for this; not a borrowed everyday number); needs a verifiable business behind it for Meta verification. Only the bot's number needs a Business/API account — citizens use plain WhatsApp.
+- **Tamil ASR:** **Sarvam AI** (bake-off dropped). Confidence threshold to be calibrated on ~30 real samples before the demo; deferred, not blocking build.
 - LLM for categorisation and duplicate matching — use a cheap fast model, not a frontier one; this is classification, not reasoning
 - Web dashboard: single screen, shared passcode (prototype only — real auth before any real data)
 - Store both audio and transcript; append-only StatusEvent log; separate OutboundMessage log
@@ -123,16 +129,16 @@ Guardrails: ≥300 tickets over 90 days · median time to first status change <4
 2. **Wrong merges** send status updates about someone else's problem to a citizen. Split must work.
 3. **Staff abandonment** is the most likely real-world failure and no software fixes it.
 4. **The demo number receiving a real grievance.** Must refuse and redirect to CM Helpline 1100.
-5. **Whose WhatsApp Business account?** Meta verification needs a registered business. Using a real-estate entity as the sender of civic grievance messages may not be defensible — unresolved.
+5. **Whose WhatsApp Business account?** ~~Resolved:~~ a new dedicated number registered on the Meta Cloud API. Still needs a verifiable business entity behind it for Meta verification (trusted contacts help supply this).
 6. **Free-text ward field** will cause bad merges from spelling variants alone. A fixed ward list is needed.
 
 ---
 
 ## Open questions (blocking)
 
-1. Which ASR provider — bake-off not yet run
-2. Whose WhatsApp Business account
-3. Ward granularity — fixed list obtainable for the target constituency?
+1. ~~Which ASR provider~~ — RESOLVED: Sarvam AI. (Threshold calibration on ~30 samples still pending, before demo.)
+2. ~~Whose WhatsApp Business account~~ — RESOLVED: new dedicated number on Meta Cloud API direct. (Business entity for Meta verification still to confirm.)
+3. Ward granularity — using 4 neutral placeholder wards for the demo; a real fixed list is still needed once a target constituency is chosen.
 4. DPDP consent flow — undesigned; prototype uses fake data specifically to avoid this
 5. Data ownership if the MLA later withdraws — needs to be agreed in writing before go-live
 6. What "pauses during Model Code of Conduct" means operationally — intake stops? updates stop? everything?
@@ -143,5 +149,7 @@ Guardrails: ≥300 tickets over 90 days · median time to first status change <4
 
 ## Related files
 
+- `Namma-MLA-Roadmap.md` — phased build roadmap; current status and Phase 0/1 decisions
 - `Namma-MLA-PRD.md` — full requirements, data model, edge cases
+- `web/` — the Next.js app (data model, seed/reset/verify scripts, README)
 - `Namma-MLA-Pitch.pptx` — 11-slide pitch deck (no pricing)
