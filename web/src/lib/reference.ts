@@ -59,3 +59,46 @@ export type Urgency = (typeof URGENCIES)[number];
 
 export const LANGUAGES = ["ta", "ta_latn", "en", "mixed"] as const;
 export type Language = (typeof LANGUAGES)[number];
+
+// --- Display helpers -----------------------------------------------------
+// Staff-facing UI is bilingual: English label with the Tamil below it. Keys
+// stay stable in the DB; only these lookups turn a key into human text.
+
+const CATEGORY_BY_KEY = new Map(CATEGORIES.map((c) => [c.key, c]));
+const WARD_BY_KEY = new Map(WARDS.map((w) => [w.key, w]));
+
+export function categoryLabel(key: string | null | undefined): { en: string; ta: string } {
+  if (!key) return { en: "Uncategorised", ta: "வகைப்படுத்தப்படவில்லை" };
+  const c = CATEGORY_BY_KEY.get(key as CategoryKey);
+  return c ? { en: c.en, ta: c.ta } : { en: key, ta: key };
+}
+
+export function wardLabel(key: string | null | undefined): { en: string; ta: string } {
+  if (!key) return { en: "No ward", ta: "வார்டு இல்லை" };
+  const w = WARD_BY_KEY.get(key as WardKey);
+  return w ? { en: w.en, ta: w.ta } : { en: key, ta: key };
+}
+
+// Status labels + a tone key the UI maps to a colour. Tamil included because
+// staff read it faster; these are staff-only and never sent to a citizen.
+export const STATUS_META: Record<Status, { en: string; ta: string; tone: string }> = {
+  received: { en: "Received", ta: "பெறப்பட்டது", tone: "received" },
+  in_progress: { en: "In progress", ta: "நடவடிக்கையில்", tone: "progress" },
+  resolved: { en: "Resolved", ta: "தீர்க்கப்பட்டது", tone: "resolved" },
+  closed_no_action: { en: "Closed — no action", ta: "மூடப்பட்டது", tone: "closed" },
+};
+
+export function statusLabel(key: string): { en: string; ta: string; tone: string } {
+  return STATUS_META[key as Status] ?? { en: key, ta: key, tone: "received" };
+}
+
+const CLOSE_REASON_BY_KEY = new Map(CLOSE_REASONS.map((r) => [r.key, r]));
+export function closeReasonLabel(key: string | null | undefined): string {
+  if (!key) return "";
+  return CLOSE_REASON_BY_KEY.get(key as CloseReasonKey)?.en ?? key;
+}
+
+// Whole-days since a timestamp, floored. Used for the age column.
+export function ageInDays(from: Date): number {
+  return Math.floor((Date.now() - from.getTime()) / (24 * 60 * 60 * 1000));
+}
