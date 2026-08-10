@@ -17,15 +17,24 @@ Categories and wards are data (`src/lib/reference.ts`), not enums.
    ```
    Fill in `DATABASE_URL` and `DASHBOARD_PASSCODE`. WhatsApp/Sarvam keys come in
    Phase 3.
-3. Create the tables:
+3. Create the tables (applies `drizzle/` migrations, non-interactive):
    ```bash
-   npm run db:push
+   npm run db:migrate
    ```
-4. Seed demo data (~60 tickets, 4 wards, 8 categories, one big water cluster):
+   (`npm run db:push` also works but needs an interactive TTY to confirm.)
+4. Enable Row Level Security (deny-by-default; blocks the anon Data API):
+   ```bash
+   npm run harden
+   ```
+5. Seed demo data (~60 tickets, 4 wards, 8 categories, one 42-ticket water cluster):
    ```bash
    npm run seed
    ```
-5. Run the app:
+6. Verify it landed:
+   ```bash
+   npm run verify
+   ```
+7. Run the app:
    ```bash
    npm run dev
    ```

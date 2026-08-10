@@ -12,7 +12,7 @@
 // The counter is NOT touched here beyond normal allocation, so reference codes
 // keep advancing across reseeds and are never reused.
 
-import "dotenv/config";
+import "./env";
 import { db, client } from "@/db";
 import {
   citizens,

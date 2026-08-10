@@ -6,7 +6,7 @@
 //
 // Run with: npm run reset
 
-import "dotenv/config";
+import "./env";
 import { db, client } from "@/db";
 import {
   outboundMessages,
