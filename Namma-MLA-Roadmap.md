@@ -1,0 +1,187 @@
+# Namma MLA — Build Roadmap (Prototype)
+
+**Goal of this build:** a demo you fully control that makes an MLA say yes to a 90-day pilot.
+Not a live service. Fake data only. Optimise for demo-ability, not scale.
+
+**Last updated:** 10 August 2026
+
+---
+
+## Long-term vision (context, not a prototype task)
+
+This product is not MLA-only. The plan is to scale the same bot to **ward councillors
+and village panchayat leaders** — a far larger market (tens of thousands vs 234 MLAs),
+same core problem. The prototype stays a **single focused MLA-office demo** (the "no
+tenancy" rule holds), but honors the vision through cheap **naming hygiene**:
+
+- Use neutral terms in code and copy: **"the office" / "representative"**, not "MLA" hardcoded everywhere.
+- Keep the data model free of single-constituency or single-role assumptions baked into logic.
+- No tenant tables, no role/level system, no config platform. That is v2+, gated on pilots.
+
+The demo is still dressed as one specific MLA office. Only the internals stay neutral.
+
+## The one rule that orders everything
+
+Do not write bot code until the ASR bake-off is done. The Tamil transcription
+quality decides your confidence threshold, your cost, whether Tanglish works, and
+how big your `needs_review` pile is on stage. Everything downstream depends on it.
+So Phase 0 is a gate, not a warm-up.
+
+---
+
+## Phase 0 — Decisions and bake-off (blocking, ~3-5 days)
+
+Nothing here is code you keep. It is the set of answers that make the rest buildable.
+
+- [x] **ASR provider chosen: Sarvam AI.** (Decided 10 Aug 2026.)
+- [~] **Sarvam calibration — DEFERRED** (user's call, 10 Aug 2026). Not blocking build. Start with Sarvam's default confidence threshold and adjust later. **Must be done before Phase 5 demo rehearsal**, using ~30 real Tamil samples (mixed dialects + 5-8 Tanglish), to set the threshold and size the `needs_review` pile. Also confirm Tanglish handling then.
+- [x] **WhatsApp route: Meta WhatsApp Cloud API direct, no BSP.** (Decided 10 Aug 2026.) Free API, first-class voice-media webhooks, no markup or lock-in. You handle Meta Business Manager setup and webhook hosting yourself.
+- [x] **Sender number resolved:** buy a new dedicated phone number and register it directly on the Meta WhatsApp Cloud API (via Meta Business Manager). Not a borrowed everyday number. (Decided 10 Aug 2026.)
+  - Still needed: a **verifiable business entity** to attach the number to for Meta Business verification. Trusted contacts help supply this.
+  - The number is dedicated to the demo, so the Phase 5 self-announcement and real-grievance refusal have no collision with anyone's real customers.
+  - Note: only the bot's number needs the API/Business account. Citizens use plain WhatsApp and install nothing.
+- [x] **Category list frozen (8), stored as data not hardcoded enums** (so a councillor/panchayat version can carry a different list). "Other" expected 15-25%, not a failure. Urgency (Normal/Urgent) is a separate flag.
+  1. Water / தண்ணீர்
+  2. Electricity / மின்சாரம்
+  3. Roads / சாலைகள்
+  4. Drainage-Sanitation / வடிகால்-துப்புரவு
+  5. Ration-PDS / ரேஷன்-பொது விநியோகம்
+  6. Pension-Welfare / ஓய்வூதியம்-நலன்
+  7. Certificates-Patta / சான்றிதழ்-பட்டா
+  8. Other / மற்றவை
+- [x] **Ward list frozen (4, DEMO PLACEHOLDERS)** — politically neutral names, swappable in one place when a real constituency is chosen. Fixed list (not free text) to prevent spelling-variant bad merges.
+  - Ward 1 Gandhi Nagar / காந்தி நகர்
+  - Ward 2 Kaveri Nagar / காவேரி நகர்
+  - Ward 3 Thendral Nagar / தென்றல் நகர்
+  - Ward 4 Meenakshi Nagar / மீனாட்சி நகர்
+
+**Exit gate:** WhatsApp route chosen (Meta Cloud API direct), category and ward lists frozen. Sarvam calibration is deferred to before Phase 5. If Sarvam word accuracy later proves unusable even on clean samples, stop and rethink the pitch.
+
+---
+
+## Phase 1 — Data model and seed (~2-3 days)
+
+Build the skeleton first. This is the part that must be right, because merge/split
+depends on it and it is the hardest thing to change later.
+
+- [ ] Stand up the five entities exactly as the PRD §7 sketch: `Citizen`, `Ticket`, `Issue`, `StatusEvent`, `OutboundMessage`.
+- [ ] Enforce the core rule in the schema: **Ticket and Issue are separate**. Status lives on Issue and propagates to Tickets.
+- [ ] `StatusEvent` and `OutboundMessage` are append-only logs. No mutable status history.
+- [ ] Ticket ID generator: `TN-` + 4 digits, from a counter that a demo reset never rewinds.
+- [ ] **Seed script:** ~60 tickets across the 4 wards and 8 categories, realistic Tamil text, with 2-3 duplicate clusters including one big one (40+ water reports) to show off merging.
+- [ ] **Demo reset command:** restores seeded state, clears data, keeps the ID counter.
+
+**Exit gate:** you can seed, reset, and re-seed. The big water cluster exists and is mergeable.
+
+---
+
+## Phase 2 — Staff dashboard (~1 weekend)
+
+Build this before the bot. The dashboard is what you actually show on screen, and
+it lets you see the seeded data working before any WhatsApp wiring exists.
+
+- [ ] One screen. List of Issues, sorted urgent-first then oldest-first.
+- [ ] Row: category, short summary, report count, ward, status, age in days.
+- [ ] Tap a row to expand: full transcript, audio playback, constituent tickets, status buttons.
+- [ ] Status change is one tap. No confirm dialog, no save button.
+- [ ] Filter by status and category. No search.
+- [ ] Merge two Issues, and **split a wrongly-merged ticket back out**. Split ships now, not later, it is the riskiest feature.
+- [ ] Inline transcript correction with audio playback for `needs_review` tickets.
+- [ ] `needs_review` rows are visually flagged.
+- [ ] Age indicator on the oldest open Issue.
+- [ ] Shared passcode gate. Not a user system.
+- [ ] Brand: teal + gold. Not any party palette.
+
+**Exit gate:** you can run the whole staff story on seeded data with zero WhatsApp: see the list, expand, play audio, change status, merge, split.
+
+---
+
+## Phase 3 — WhatsApp intake and the citizen loop (~3-5 days)
+
+Now wire the bot to the model you already trust.
+
+- [ ] Inbound text and voice on one number.
+- [ ] First-contact Tamil greeting explaining what the number does.
+- [ ] One inbound message creates one ticket. Follow-up within 10 min attaches as a note. (The 10-min window is a guess, PRD flag.)
+- [ ] Reject images/video/docs/stickers/location with one Tamil reply saying only text and voice are supported.
+- [ ] Voice over 120s: transcribe first 120s, flag `truncated`.
+- [ ] Send the ID confirmation within 10 seconds, before transcription finishes if needed. Tamil, contains the ID, tells them they can send the ID back to check status.
+- [ ] **Never auto-reply with the transcript.** Confirm receipt, not comprehension.
+- [ ] ASR runs, stores audio and transcript, attaches confidence, flags below-threshold as `needs_review`. Audio is never deleted.
+- [ ] Auto-categorise into the 8 categories with a cheap fast model. Urgency Normal/Urgent from safety language. Both staff-overridable.
+
+**Exit gate:** send a real Tamil voice note to the number, get an ID back in seconds, and see the ticket land in the dashboard with a transcript and confidence score.
+
+---
+
+## Phase 4 — Dedup, status replies, and auto-updates (~3-4 days)
+
+The features that make the pitch land, on top of a working loop.
+
+- [ ] **Duplicate detection:** compare each new ticket to open tickets in the same category and ward from the last 30 days. Above threshold, attach to the parent Issue and bump the count.
+- [ ] Merged citizens still get their own ID and their own updates. **Never told they were merged.**
+- [ ] **Status check:** an inbound message matching the ID pattern returns current status + last-change date in Tamil. Unknown ID gets a Tamil not-found reply.
+- [ ] **Auto status-update:** on every Issue status change, fire a Tamil message to every linked citizen. Staff write nothing.
+- [ ] Four fixed Tamil templates only, ID and status substituted in. **No LLM text to citizens.**
+- [ ] `Closed - no action possible` requires a reason from a fixed list, included in the message.
+- [ ] Rate limit: max one auto-message per ticket per hour.
+
+**Exit gate:** change one Issue status in the dashboard and watch the citizen's phone get a correct Tamil update. File a duplicate and watch it fold into the big cluster.
+
+---
+
+## Phase 5 — Safety, edge cases, and demo hardening (~2-3 days)
+
+The stuff that makes it safe to point at a real person in a meeting.
+
+- [ ] **Demo self-announcement:** the number replies in Tamil that it is a demonstration system, not monitored, with CM Helpline 1100 for real grievances. It must refuse to create tickets from real grievances.
+- [ ] **Emergency routing (MVP, not v2):** medical/violence/threat-to-life language triggers a reply pointing to emergency services, not "the office will handle it."
+- [ ] Non-grievance messages (greeting, abuse, spam): classify, reply once in Tamil, do not create a ticket, stay quiet for an hour.
+- [ ] Citizen replies to a resolved ticket with a new problem: new ticket, don't append.
+- [ ] Inbound never lost: queue on API failure. Outbound retries with backoff, then marks `failed` and surfaces in the dashboard.
+- [ ] Rehearse the full demo end to end twice in one day using the reset command.
+
+**Exit gate:** the demo runs clean twice, a real grievance to the demo number is safely refused, and an emergency phrase routes to help.
+
+---
+
+## Phase 6 — Pitch assembly (parallel, not blocking)
+
+- [ ] Finalise the 11-slide deck. No pricing on any slide.
+- [ ] Frame: "your office is drowning in paper and gets no credit for work it already does." Never "transparency" or "accountability."
+- [ ] Script the live demo around the big water cluster (the merge is the strongest visual).
+- [ ] Line up the highest-value input the whole project is missing: **one conversation with a real MLA office staffer** about how they handle petitions today. Do this in parallel from day one, it is worth more than a week of building.
+
+---
+
+## What you are explicitly NOT building now
+
+Real auth, DPDP consent flow, photo attachments, ward auto-detection, staff assignment,
+SLA timers, weekly digest, Excel export, audit log, IVR, multi-tenancy, any public view.
+All of it is v2, gated on a signed office commitment.
+
+---
+
+## Critical path, compressed
+
+```
+Phase 0 (bake-off + decisions)  ← blocking gate
+        │
+Phase 1 (data model + seed)
+        │
+Phase 2 (dashboard on seeded data)
+        │
+Phase 3 (WhatsApp intake + ASR)
+        │
+Phase 4 (dedup + status + auto-updates)
+        │
+Phase 5 (safety + demo hardening)
+        │
+   Demo-ready
+
+Phase 6 (deck + staffer interview) runs in parallel throughout.
+```
+
+Rough total: 3-4 focused weeks of building after Phase 0 clears, assuming AI-assisted
+single-builder pace. The staffer interview and ASR bake-off are the two things that
+can invalidate the plan, so they come first and run early.
