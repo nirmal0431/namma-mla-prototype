@@ -1,0 +1,136 @@
+// Drizzle schema — the five core entities from PRD section 7.
+//
+// Key modelling rule: Ticket and Issue are SEPARATE. Citizens experience
+// Tickets (their own report, their own ID, their own updates). Staff work on
+// Issues (the deduplicated real-world problem). Status lives on the Issue and
+// propagates down to its Tickets. Collapsing these makes merge/split
+// impossible to undo, so they stay apart.
+
+import {
+  pgTable,
+  uuid,
+  text,
+  boolean,
+  doublePrecision,
+  integer,
+  timestamp,
+  index,
+} from "drizzle-orm/pg-core";
+
+// --- Citizen -------------------------------------------------------------
+// One person, identified by phone number. consent_given_at stays null in the
+// prototype (fake data only); a real value is required before any v2 go-live.
+export const citizens = pgTable("citizens", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  phoneE164: text("phone_e164").notNull().unique(), // encrypted at rest in v2
+  preferredLanguage: text("preferred_language").notNull().default("ta"), // ta | en
+  firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  consentGivenAt: timestamp("consent_given_at", { withTimezone: true }), // null in prototype
+});
+
+// --- Issue ---------------------------------------------------------------
+// A deduplicated real-world problem. Status here is authoritative and
+// propagates to every linked Ticket. report_count is denormalised = count of
+// linked tickets. Defined before Ticket because Ticket references it.
+export const issues = pgTable(
+  "issues",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    category: text("category").notNull(), // CategoryKey
+    ward: text("ward"), // WardKey, nullable
+    summary: text("summary").notNull(), // from first ticket, staff-editable
+    reportCount: integer("report_count").notNull().default(1),
+    urgency: text("urgency").notNull().default("normal"), // max of constituent tickets
+    status: text("status").notNull().default("received"),
+    closeReason: text("close_reason"), // required when status = closed_no_action
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    statusChangedAt: timestamp("status_changed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("issues_status_idx").on(t.status),
+    index("issues_category_ward_idx").on(t.category, t.ward),
+  ],
+);
+
+// --- Ticket --------------------------------------------------------------
+// One citizen report. Gets its own quotable reference code (TN-####). Links to
+// an Issue when merged. Audio is retained forever, never deleted on transcript
+// edit — the recording is the record, the transcript is derived data.
+export const tickets = pgTable(
+  "tickets",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    referenceCode: text("reference_code").notNull().unique(), // "TN-2451"
+    citizenId: uuid("citizen_id")
+      .notNull()
+      .references(() => citizens.id),
+    issueId: uuid("issue_id").references(() => issues.id), // set when merged
+    rawText: text("raw_text"), // if typed
+    audioUrl: text("audio_url"), // if voice; retained, never deleted
+    transcript: text("transcript"),
+    transcriptEdited: boolean("transcript_edited").notNull().default(false),
+    asrConfidence: doublePrecision("asr_confidence"),
+    languageDetected: text("language_detected"), // ta | ta_latn | en | mixed
+    category: text("category").notNull(),
+    categorySource: text("category_source").notNull().default("auto"), // auto | staff
+    urgency: text("urgency").notNull().default("normal"),
+    status: text("status").notNull().default("received"),
+    closeReason: text("close_reason"),
+    ward: text("ward"), // WardKey; free text in the PRD sketch, fixed list here
+    needsReview: boolean("needs_review").notNull().default(false), // low ASR conf or truncated
+    truncated: boolean("truncated").notNull().default(false), // voice > 120s
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    statusChangedAt: timestamp("status_changed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("tickets_issue_idx").on(t.issueId),
+    index("tickets_citizen_idx").on(t.citizenId),
+    index("tickets_needs_review_idx").on(t.needsReview),
+  ],
+);
+
+// --- StatusEvent ---------------------------------------------------------
+// Append-only log of every Issue status change. Needed to compute
+// time-to-first-response; you cannot reconstruct history from a mutable field.
+export const statusEvents = pgTable(
+  "status_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    issueId: uuid("issue_id")
+      .notNull()
+      .references(() => issues.id),
+    fromStatus: text("from_status"), // nullable on first event
+    toStatus: text("to_status").notNull(),
+    changedBy: text("changed_by").notNull(), // "staff" | "system"
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("status_events_issue_idx").on(t.issueId)],
+);
+
+// --- OutboundMessage -----------------------------------------------------
+// Every message sent to a citizen, logged separately so we can prove what was
+// sent when a citizen says they were never told.
+export const outboundMessages = pgTable(
+  "outbound_messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => tickets.id),
+    templateKey: text("template_key").notNull(),
+    renderedBody: text("rendered_body").notNull(),
+    deliveryStatus: text("delivery_status").notNull().default("queued"), // queued|sent|delivered|failed
+    errorCode: text("error_code"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("outbound_ticket_idx").on(t.ticketId)],
+);
+
+// --- Counter -------------------------------------------------------------
+// Persistent counter for TN-#### reference codes. Kept in its own table so a
+// demo reset can clear all data WITHOUT rewinding the counter — IDs are never
+// reused, including after a reset.
+export const counters = pgTable("counters", {
+  name: text("name").primaryKey(), // e.g. "ticket_reference"
+  value: integer("value").notNull().default(0),
+});
