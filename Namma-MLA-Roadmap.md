@@ -79,15 +79,17 @@ Nothing here is code you keep. It is the set of answers that make the rest build
 Build the skeleton first. This is the part that must be right, because merge/split
 depends on it and it is the hardest thing to change later.
 
-- [ ] Scaffold the Next.js (TypeScript) app, Supabase project (Postgres + storage bucket), and Drizzle. Push to the repo.
-- [ ] Stand up the five entities exactly as the PRD §7 sketch: `Citizen`, `Ticket`, `Issue`, `StatusEvent`, `OutboundMessage`, as Drizzle schema.
-- [ ] Enforce the core rule in the schema: **Ticket and Issue are separate**. Status lives on Issue and propagates to Tickets.
-- [ ] `StatusEvent` and `OutboundMessage` are append-only logs. No mutable status history.
-- [ ] Ticket ID generator: `TN-` + 4 digits, from a counter that a demo reset never rewinds.
-- [ ] **Seed script:** ~60 tickets across the 4 wards and 8 categories, realistic Tamil text, with 2-3 duplicate clusters including one big one (40+ water reports) to show off merging.
-- [ ] **Demo reset command:** restores seeded state, clears data, keeps the ID counter.
+- [x] Scaffolded the Next.js (TypeScript, App Router, Tailwind) app in `web/`. Drizzle + postgres.js installed. Pushed to the repo.
+- [x] Five entities built as Drizzle schema (`web/src/db/schema.ts`): `Citizen`, `Ticket`, `Issue`, `StatusEvent`, `OutboundMessage`, plus `counters`.
+- [x] Core rule enforced: **Ticket and Issue separate**. Status authoritative on Issue, propagates to Tickets.
+- [x] `StatusEvent` and `OutboundMessage` are append-only logs.
+- [x] `TN-####` generator (`web/src/lib/reference-code.ts`) backed by a `counters` row a reset never rewinds.
+- [x] Seed script (`web/scripts/seed.ts`): ~60 tickets, 4 wards, 8 categories, one 42-ticket water cluster + 2 medium clusters.
+- [x] Reset command (`web/scripts/reset.ts`): clears data, preserves the counter.
+- [x] Initial SQL migration generated (`web/drizzle/0000_init.sql`); typecheck passes.
+- [ ] **Runtime verification pending:** needs a Supabase `DATABASE_URL` in `web/.env.local`, then `npm run db:push && npm run seed`. Can't run without your Supabase project.
 
-**Exit gate:** you can seed, reset, and re-seed. The big water cluster exists and is mergeable.
+**Exit gate:** once Supabase is connected, `npm run seed` / `reset` / re-seed works and the big water cluster is mergeable. Code is done; only the live DB run remains.
 
 ---
 
