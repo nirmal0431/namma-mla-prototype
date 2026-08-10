@@ -87,9 +87,9 @@ depends on it and it is the hardest thing to change later.
 - [x] Seed script (`web/scripts/seed.ts`): ~60 tickets, 4 wards, 8 categories, one 42-ticket water cluster + 2 medium clusters.
 - [x] Reset command (`web/scripts/reset.ts`): clears data, preserves the counter.
 - [x] Initial SQL migration generated (`web/drizzle/0000_init.sql`); typecheck passes.
-- [ ] **Runtime verification pending:** needs a Supabase `DATABASE_URL` in `web/.env.local`, then `npm run db:push && npm run seed`. Can't run without your Supabase project.
+- [x] **Runtime verified against live Supabase** (project `namma-mla-prototype`, ap-south-1, session pooler). Applied migrations (`db:migrate`), enabled RLS (`harden`), seeded and verified: 16 issues, 64 tickets, 42x water cluster, 7 needs_review, RLS on all 6 tables.
 
-**Exit gate:** once Supabase is connected, `npm run seed` / `reset` / re-seed works and the big water cluster is mergeable. Code is done; only the live DB run remains.
+**Exit gate: PASSED.** Data layer is live. Seed/reset/verify all work against Supabase.
 
 ---
 
