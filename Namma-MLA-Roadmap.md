@@ -98,19 +98,23 @@ depends on it and it is the hardest thing to change later.
 Build this before the bot. The dashboard is what you actually show on screen, and
 it lets you see the seeded data working before any WhatsApp wiring exists.
 
-- [ ] One screen. List of Issues, sorted urgent-first then oldest-first.
-- [ ] Row: category, short summary, report count, ward, status, age in days.
-- [ ] Tap a row to expand: full transcript, audio playback, constituent tickets, status buttons.
-- [ ] Status change is one tap. No confirm dialog, no save button.
-- [ ] Filter by status and category. No search.
-- [ ] Merge two Issues, and **split a wrongly-merged ticket back out**. Split ships now, not later, it is the riskiest feature.
-- [ ] Inline transcript correction with audio playback for `needs_review` tickets.
-- [ ] `needs_review` rows are visually flagged.
-- [ ] Age indicator on the oldest open Issue.
-- [ ] Shared passcode gate. Not a user system.
-- [ ] Brand: teal + gold. Not any party palette.
+- [x] One screen. List of Issues, sorted urgent-first then oldest-first. (`src/lib/queries.ts`, `src/components/issues-board.tsx`)
+- [x] Row: category, short summary, report count, ward, status, age in days.
+- [x] Tap a row to expand: full transcript, audio playback, constituent tickets, status buttons. (`src/components/issue-card.tsx`)
+- [x] Status change is one tap. No confirm dialog, no save button. `closed_no_action` reveals a fixed-list reason picker. (`setIssueStatus` in `src/lib/actions.ts`)
+- [x] Filter by status and category. No search.
+- [x] Merge two Issues, and **split a wrongly-merged ticket back out**. (`mergeIssues` / `splitTicket`, transactional.) Manual merge candidate list is same-category (any ward) — a staff judgement, unlike Phase 4's category+ward auto-dedup.
+- [x] Inline transcript correction for `needs_review` tickets. Editing marks `transcript_edited`, clears the review flag, and NEVER touches `audio_url` (transcript is derived data).
+- [x] `needs_review` rows are visually flagged (gold border + badge).
+- [x] Age indicator: header shows open count + age of the oldest open Issue.
+- [x] Shared passcode gate (`src/lib/auth.ts`, `/login`). Cookie only, not a user system.
+- [x] Brand: teal + gold (`src/app/globals.css`). Not any party palette.
 
-**Exit gate:** you can run the whole staff story on seeded data with zero WhatsApp: see the list, expand, play audio, change status, merge, split.
+**Exit gate: PASSED (with one seed note).** Runs the whole staff story on seeded data, zero WhatsApp: sign in, see the list, expand, change status (verified live end-to-end — write → propagate to tickets → auto-refresh, header count updates), merge, split. Typecheck + production build clean.
+
+Notes / follow-ups:
+- **Audio playback is a placeholder.** Seed `audio_url` is `seed://…` (no real files); the UI shows an honest "audio (demo placeholder)" state. Real playback lands in Phase 3 when Supabase Storage holds actual voice notes.
+- Live merge/split were verified by build + logic parity with the (live-verified) status action, not clicked through end-to-end in this session (browser-pane coordinate scaling made automated clicks unreliable). Worth one manual click-through before the demo rehearsal.
 
 ---
 

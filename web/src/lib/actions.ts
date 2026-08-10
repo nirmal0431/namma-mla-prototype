@@ -1,0 +1,240 @@
+"use server";
+
+// Staff mutations. Every one runs in a transaction, re-checks auth, and
+// revalidates the dashboard. Core rule from CONTEXT.md holds throughout:
+// Ticket and Issue stay SEPARATE. Status is authoritative on the Issue and
+// propagates down to its Tickets; merge/split move the ticket->issue link and
+// never collapse the two entities.
+
+import { revalidatePath } from "next/cache";
+import { and, eq, ne, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { issues, tickets, statusEvents } from "@/db/schema";
+import { isAuthed, signOut } from "@/lib/auth";
+import {
+  STATUSES,
+  CLOSE_REASONS,
+  type Status,
+} from "@/lib/reference";
+
+async function requireAuth() {
+  if (!(await isAuthed())) throw new Error("Not authorised");
+}
+
+function isStatus(v: string): v is Status {
+  return (STATUSES as readonly string[]).includes(v);
+}
+
+// --- Status change -------------------------------------------------------
+// One tap. Updates the Issue, appends an append-only StatusEvent, and
+// propagates the new status down to every linked Ticket. closed_no_action
+// requires a reason from the fixed list.
+export async function setIssueStatus(
+  issueId: string,
+  status: string,
+  closeReason?: string | null,
+): Promise<{ ok: boolean; error?: string }> {
+  await requireAuth();
+  if (!isStatus(status)) return { ok: false, error: "Unknown status" };
+
+  if (status === "closed_no_action") {
+    const valid = (CLOSE_REASONS as readonly { key: string }[]).some(
+      (r) => r.key === closeReason,
+    );
+    if (!valid) return { ok: false, error: "A close reason is required." };
+  }
+
+  await db.transaction(async (tx) => {
+    const [issue] = await tx.select().from(issues).where(eq(issues.id, issueId));
+    if (!issue) throw new Error("Issue not found");
+    if (issue.status === status && status !== "closed_no_action") return;
+
+    const now = new Date();
+    await tx
+      .update(issues)
+      .set({
+        status,
+        closeReason: status === "closed_no_action" ? closeReason ?? null : null,
+        statusChangedAt: now,
+      })
+      .where(eq(issues.id, issueId));
+
+    await tx.insert(statusEvents).values({
+      issueId,
+      fromStatus: issue.status,
+      toStatus: status,
+      changedBy: "staff",
+    });
+
+    await tx
+      .update(tickets)
+      .set({
+        status,
+        closeReason: status === "closed_no_action" ? closeReason ?? null : null,
+        statusChangedAt: now,
+      })
+      .where(eq(tickets.issueId, issueId));
+  });
+
+  revalidatePath("/");
+  return { ok: true };
+}
+
+// --- Merge ---------------------------------------------------------------
+// Fold the secondary Issue's tickets into the primary Issue. The primary keeps
+// its status; every moved ticket adopts it. Never told to the citizen — from
+// their side nothing changes (CONTEXT.md). Reversible via split.
+export async function mergeIssues(
+  primaryId: string,
+  secondaryId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  await requireAuth();
+  if (primaryId === secondaryId) return { ok: false, error: "Pick two different issues." };
+
+  await db.transaction(async (tx) => {
+    const [primary] = await tx.select().from(issues).where(eq(issues.id, primaryId));
+    const [secondary] = await tx.select().from(issues).where(eq(issues.id, secondaryId));
+    if (!primary || !secondary) throw new Error("Issue not found");
+
+    const now = new Date();
+    // Move every secondary ticket onto the primary issue and adopt its status.
+    await tx
+      .update(tickets)
+      .set({ issueId: primaryId, status: primary.status, statusChangedAt: now })
+      .where(eq(tickets.issueId, secondaryId));
+
+    const [{ count }] = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(tickets)
+      .where(eq(tickets.issueId, primaryId));
+
+    await tx
+      .update(issues)
+      .set({
+        reportCount: count,
+        urgency:
+          primary.urgency === "urgent" || secondary.urgency === "urgent"
+            ? "urgent"
+            : "normal",
+      })
+      .where(eq(issues.id, primaryId));
+
+    // Secondary issue is now empty. Drop its history then itself (FK order).
+    await tx.delete(statusEvents).where(eq(statusEvents.issueId, secondaryId));
+    await tx.delete(issues).where(eq(issues.id, secondaryId));
+  });
+
+  revalidatePath("/");
+  return { ok: true };
+}
+
+// --- Split ---------------------------------------------------------------
+// Pull one wrongly-merged ticket back out into its own Issue. The riskiest
+// feature's safety net — a bad merge would otherwise send someone else's
+// updates to this citizen. Ships day one (CONTEXT.md).
+export async function splitTicket(
+  ticketId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  await requireAuth();
+
+  await db.transaction(async (tx) => {
+    const [ticket] = await tx.select().from(tickets).where(eq(tickets.id, ticketId));
+    if (!ticket) throw new Error("Ticket not found");
+    const parentId = ticket.issueId;
+
+    const summary = (ticket.transcript ?? ticket.rawText ?? "").slice(0, 120) ||
+      `${ticket.category} report`;
+
+    const [newIssue] = await tx
+      .insert(issues)
+      .values({
+        category: ticket.category,
+        ward: ticket.ward,
+        summary,
+        reportCount: 1,
+        urgency: ticket.urgency,
+        status: ticket.status,
+      })
+      .returning();
+
+    await tx.insert(statusEvents).values({
+      issueId: newIssue.id,
+      fromStatus: null,
+      toStatus: ticket.status,
+      changedBy: "staff",
+    });
+
+    await tx
+      .update(tickets)
+      .set({ issueId: newIssue.id })
+      .where(eq(tickets.id, ticketId));
+
+    // Recompute the parent it left behind.
+    if (parentId) {
+      const [{ count }] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(tickets)
+        .where(eq(tickets.issueId, parentId));
+
+      if (count === 0) {
+        await tx.delete(statusEvents).where(eq(statusEvents.issueId, parentId));
+        await tx.delete(issues).where(eq(issues.id, parentId));
+      } else {
+        const [{ anyUrgent }] = await tx
+          .select({
+            anyUrgent: sql<boolean>`bool_or(${tickets.urgency} = 'urgent')`,
+          })
+          .from(tickets)
+          .where(eq(tickets.issueId, parentId));
+        await tx
+          .update(issues)
+          .set({ reportCount: count, urgency: anyUrgent ? "urgent" : "normal" })
+          .where(eq(issues.id, parentId));
+      }
+    }
+  });
+
+  revalidatePath("/");
+  return { ok: true };
+}
+
+// --- Transcript correction ----------------------------------------------
+// Inline fix for needs_review tickets. Editing the transcript marks it edited
+// and clears the review flag — but NEVER touches audio_url. The recording is
+// the record; the transcript is derived data (CONTEXT.md).
+export async function correctTranscript(
+  ticketId: string,
+  transcript: string,
+): Promise<{ ok: boolean; error?: string }> {
+  await requireAuth();
+  const clean = transcript.trim();
+  if (!clean) return { ok: false, error: "Transcript cannot be empty." };
+
+  await db
+    .update(tickets)
+    .set({ transcript: clean, transcriptEdited: true, needsReview: false })
+    .where(eq(tickets.id, ticketId));
+
+  revalidatePath("/");
+  return { ok: true };
+}
+
+export async function logout(): Promise<void> {
+  await signOut();
+  revalidatePath("/");
+}
+
+// Candidate issues to merge INTO: same category, excluding the source. Manual
+// staff merge is a human judgement, so it is NOT constrained to the same ward
+// the way Phase 4's automatic dedup will be — a staffer may decide two issues
+// in different wards are the same real-world problem. Kept server-side so the
+// client only ever sends ids.
+export async function mergeCandidates(issueId: string) {
+  await requireAuth();
+  const [source] = await db.select().from(issues).where(eq(issues.id, issueId));
+  if (!source) return [];
+  return db
+    .select()
+    .from(issues)
+    .where(and(ne(issues.id, issueId), eq(issues.category, source.category)));
+}

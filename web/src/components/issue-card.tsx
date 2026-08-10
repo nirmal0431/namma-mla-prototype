@@ -1,0 +1,368 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import type { IssueWithTickets, TicketRow } from "@/lib/queries";
+import {
+  STATUSES,
+  CLOSE_REASONS,
+  categoryLabel,
+  wardLabel,
+  statusLabel,
+  closeReasonLabel,
+  ageInDays,
+} from "@/lib/reference";
+import {
+  setIssueStatus,
+  mergeIssues,
+  splitTicket,
+  correctTranscript,
+  mergeCandidates,
+} from "@/lib/actions";
+
+const TONE_BG: Record<string, string> = {
+  received: "bg-[var(--status-received)]",
+  progress: "bg-[var(--status-progress)]",
+  resolved: "bg-[var(--status-resolved)]",
+  closed: "bg-[var(--status-closed)]",
+};
+
+export function IssueCard({ issue }: { issue: IssueWithTickets }) {
+  const [open, setOpen] = useState(false);
+  const cat = categoryLabel(issue.category);
+  const ward = wardLabel(issue.ward);
+  const st = statusLabel(issue.status);
+  const age = ageInDays(issue.createdAt);
+
+  return (
+    <li className="overflow-hidden rounded-xl border border-border bg-surface">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-label={`${cat.en} in ${ward.en}, ${st.en}, ${age} days old${
+          issue.urgency === "urgent" ? ", urgent" : ""
+        }. ${open ? "Collapse" : "Expand"}.`}
+        className="flex w-full cursor-pointer flex-col gap-2 px-4 py-3 text-left transition-colors hover:bg-teal-tint/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal"
+      >
+        <div className="flex w-full items-start gap-3">
+          {issue.urgency === "urgent" ? (
+            <span className="mt-1 inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-gold" aria-hidden />
+          ) : (
+            <span className="mt-1 inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-border" aria-hidden />
+          )}
+
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-sm font-medium text-foreground">{cat.en}</span>
+              <span className="text-xs text-muted">· {ward.en}</span>
+              {issue.urgency === "urgent" && (
+                <span className="rounded-full bg-gold-dark px-1.5 py-0.5 text-[11px] font-semibold uppercase text-white">
+                  Urgent
+                </span>
+              )}
+              {issue.reportCount > 1 && (
+                <span className="rounded-full bg-teal-tint px-1.5 py-0.5 text-xs font-medium text-teal-dark">
+                  {issue.reportCount} reports
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 line-clamp-1 text-xs text-muted">{issue.summary}</p>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <StatusPill tone={st.tone} label={st.en} />
+            <span className="w-8 text-right text-xs text-muted">{age}d</span>
+          </div>
+        </div>
+      </button>
+
+      {open && (
+        <div className="border-t border-border px-4 py-4">
+          <StatusControls issue={issue} />
+          <MergeControl issueId={issue.id} />
+          <div className="mt-4">
+            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
+              {issue.tickets.length} constituent{" "}
+              {issue.tickets.length === 1 ? "ticket" : "tickets"}
+            </p>
+            <ul className="flex flex-col gap-2">
+              {issue.tickets.map((t) => (
+                <TicketItem key={t.id} ticket={t} canSplit={issue.tickets.length > 1} />
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function StatusPill({ tone, label }: { tone: string; label: string }) {
+  return (
+    <span
+      className={
+        "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium text-white " +
+        (TONE_BG[tone] ?? TONE_BG.received)
+      }
+    >
+      {label}
+    </span>
+  );
+}
+
+function StatusControls({ issue }: { issue: IssueWithTickets }) {
+  const [pending, start] = useTransition();
+  const [choosingReason, setChoosingReason] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function apply(status: string, reason?: string) {
+    setError(null);
+    start(async () => {
+      const res = await setIssueStatus(issue.id, status, reason ?? null);
+      if (!res.ok) setError(res.error ?? "Failed");
+      else setChoosingReason(false);
+    });
+  }
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {STATUSES.map((s) => {
+          const active = issue.status === s;
+          const label = statusLabel(s);
+          return (
+            <button
+              key={s}
+              disabled={pending}
+              onClick={() => {
+                if (s === "closed_no_action") setChoosingReason((v) => !v);
+                else apply(s);
+              }}
+              className={
+                "min-h-[36px] cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50 " +
+                (active
+                  ? "bg-teal text-white"
+                  : "border border-border bg-surface text-foreground hover:bg-teal-tint")
+              }
+            >
+              {label.en}
+            </button>
+          );
+        })}
+      </div>
+
+      {choosingReason && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-background p-2">
+          <span className="text-xs text-muted">Close reason:</span>
+          {CLOSE_REASONS.map((r) => (
+            <button
+              key={r.key}
+              disabled={pending}
+              onClick={() => apply("closed_no_action", r.key)}
+              className="min-h-[36px] cursor-pointer rounded-md border border-border bg-surface px-2 py-1 text-xs transition-colors hover:bg-gold-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
+            >
+              {r.en}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {issue.status === "closed_no_action" && issue.closeReason && !choosingReason && (
+        <p className="mt-1.5 text-xs text-muted">
+          Reason: {closeReasonLabel(issue.closeReason)}
+        </p>
+      )}
+      {error && <p className="mt-1.5 text-xs text-[var(--danger)]">{error}</p>}
+    </div>
+  );
+}
+
+function MergeControl({ issueId }: { issueId: string }) {
+  const [pending, start] = useTransition();
+  const [open, setOpen] = useState(false);
+  const [candidates, setCandidates] = useState<
+    { id: string; summary: string; reportCount: number }[] | null
+  >(null);
+
+  function toggle() {
+    if (!open && candidates === null) {
+      start(async () => {
+        const rows = await mergeCandidates(issueId);
+        setCandidates(
+          rows.map((r) => ({ id: r.id, summary: r.summary, reportCount: r.reportCount })),
+        );
+      });
+    }
+    setOpen((v) => !v);
+  }
+
+  function merge(targetId: string) {
+    start(async () => {
+      // This issue folds INTO the target (target is primary).
+      await mergeIssues(targetId, issueId);
+    });
+  }
+
+  return (
+    <div className="mt-2">
+      <button
+        onClick={toggle}
+        disabled={pending}
+        className="cursor-pointer rounded text-xs font-medium text-teal transition-colors hover:text-teal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
+      >
+        {open ? "Cancel merge" : "Merge into another issue…"}
+      </button>
+      {open && (
+        <div className="mt-1.5 rounded-lg bg-background p-2">
+          {candidates === null ? (
+            <p className="text-xs text-muted">Loading…</p>
+          ) : candidates.length === 0 ? (
+            <p className="text-xs text-muted">
+              No other issue in this category to merge into.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {candidates.map((c) => (
+                <li key={c.id}>
+                  <button
+                    disabled={pending}
+                    onClick={() => merge(c.id)}
+                    className="min-h-[36px] w-full cursor-pointer rounded-md border border-border bg-surface px-2 py-1 text-left text-xs transition-colors hover:bg-teal-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
+                  >
+                    <span className="text-muted">{c.reportCount} reports · </span>
+                    {c.summary}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-1 text-[11px] text-muted">
+            This issue&apos;s tickets move into the one you pick.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TicketItem({ ticket, canSplit }: { ticket: TicketRow; canSplit: boolean }) {
+  const [pending, start] = useTransition();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(ticket.transcript ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const isSeedAudio = ticket.audioUrl?.startsWith("seed://") ?? false;
+
+  function save() {
+    setError(null);
+    start(async () => {
+      const res = await correctTranscript(ticket.id, draft);
+      if (!res.ok) setError(res.error ?? "Failed");
+      else setEditing(false);
+    });
+  }
+
+  function split() {
+    start(async () => {
+      await splitTicket(ticket.id);
+    });
+  }
+
+  return (
+    <li
+      className={
+        "rounded-lg border px-3 py-2 " +
+        (ticket.needsReview
+          ? "border-gold bg-gold-tint/50"
+          : "border-border bg-background")
+      }
+    >
+      <div className="flex items-center gap-2">
+        <span className="font-mono text-xs font-medium text-foreground">
+          {ticket.referenceCode}
+        </span>
+        {ticket.needsReview && (
+          <span className="rounded-full bg-gold-dark px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">
+            Needs review
+          </span>
+        )}
+        {ticket.transcriptEdited && (
+          <span className="text-[10px] uppercase text-muted">edited</span>
+        )}
+        {typeof ticket.asrConfidence === "number" && (
+          <span className="text-[11px] text-muted">
+            {Math.round(ticket.asrConfidence * 100)}% conf
+          </span>
+        )}
+        <span className="ml-auto text-[11px] text-muted">
+          {ticket.phoneE164 ?? ""}
+        </span>
+      </div>
+
+      {editing ? (
+        <div className="mt-2">
+          <textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            rows={2}
+            className="w-full rounded-md border border-border bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-teal"
+          />
+          {error && <p className="text-xs text-[var(--danger)]">{error}</p>}
+          <div className="mt-1 flex gap-2">
+            <button
+              onClick={save}
+              disabled={pending}
+              className="min-h-[36px] cursor-pointer rounded-md bg-teal px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-teal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
+            >
+              Save
+            </button>
+            <button
+              onClick={() => {
+                setEditing(false);
+                setDraft(ticket.transcript ?? "");
+              }}
+              className="min-h-[36px] cursor-pointer rounded-md px-2 py-1 text-xs text-muted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p className="mt-1 text-sm text-foreground">
+          {ticket.transcript || (
+            <span className="text-muted">(no transcript)</span>
+          )}
+        </p>
+      )}
+
+      <div className="mt-2 flex items-center gap-3">
+        {isSeedAudio ? (
+          <span
+            title={ticket.audioUrl ?? ""}
+            className="text-[11px] text-muted"
+          >
+            ▶ audio (demo placeholder)
+          </span>
+        ) : ticket.audioUrl ? (
+          <audio controls src={ticket.audioUrl} className="h-7" />
+        ) : null}
+
+        {!editing && (
+          <button
+            onClick={() => setEditing(true)}
+            className="cursor-pointer rounded text-xs text-teal transition-colors hover:text-teal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
+          >
+            Correct transcript
+          </button>
+        )}
+        {canSplit && (
+          <button
+            onClick={split}
+            disabled={pending}
+            className="cursor-pointer rounded text-xs text-[var(--danger)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
+          >
+            Split out
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}

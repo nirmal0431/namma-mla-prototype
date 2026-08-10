@@ -1,26 +1,60 @@
 @import "tailwindcss";
 
+/* Brand: teal + gold. Deliberately neutral — not DMK, AIADMK, or TVK palettes.
+   See CONTEXT.md. Do not swap these for any party colour. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f7f8f8;
+  --surface: #ffffff;
+  --foreground: #14201f;
+  --muted: #5b6b6a;
+  --border: #e2e7e6;
+
+  /* teal (primary) */
+  --teal: #0f766e;
+  --teal-dark: #0b544e;
+  --teal-tint: #e6f1f0;
+
+  /* gold (accent, urgency) */
+  --gold: #b7882e; /* decorative dots only — fails 4.5:1 as text/badge bg */
+  --gold-dark: #7a5714; /* accessible: white-on-this and this-on-tint both >4.5:1 */
+  --gold-tint: #f8efd8;
+
+  /* status hues */
+  --status-received: #64748b;
+  --status-progress: #0f766e;
+  --status-resolved: #15803d;
+  --status-closed: #78716c;
+  --danger: #b42318;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--surface);
   --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-teal: var(--teal);
+  --color-teal-dark: var(--teal-dark);
+  --color-teal-tint: var(--teal-tint);
+  --color-gold: var(--gold);
+  --color-gold-dark: var(--gold-dark);
+  --color-gold-tint: var(--gold-tint);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, Arial, sans-serif;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
