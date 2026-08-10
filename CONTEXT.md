@@ -2,7 +2,7 @@
 
 > Read this before touching anything. It exists so a fresh session doesn't re-litigate settled decisions or drift from the point of the product.
 
-**Last updated:** 11 August 2026
+**Last updated:** 11 August 2026 (Phase 2 shipped)
 **Owner:** Nirmal Raj — Tamil Nadu, works in real estate + freelance digital marketing; runs a political consulting brand, Think Politically.
 **Repo:** github.com/nirmal0431/namma-mla-prototype (private). App code in `web/`. Build roadmap in `Namma-MLA-Roadmap.md`.
 **Builder skill level:** not a professional developer. Builds with AI assistance (Claude Code, Codex). Prefers direct, concise, structured answers. Assume unfamiliarity with backend infrastructure conventions — explain non-obvious ops decisions, don't assume DevOps fluency.
@@ -26,7 +26,12 @@ This is the single most important fact about the project. It means:
 
 Anything that assumes a live deployment (real auth, DPDP consent flow, multi-user, SLA alerting) is **v2, gated on a signed office commitment**. Do not build it now.
 
-**Build progress (11 Aug 2026):** Phase 0 (decisions) and Phase 1 (data model + seed) done. Repo connected. Supabase project live (data model + seeded demo data + RLS). Next: Phase 2, the staff dashboard. See the roadmap for detail.
+**Build progress (11 Aug 2026):** Phase 0 (decisions) and Phase 1 (data model + seed) done. Supabase project live (data model + seeded demo data + RLS). **Phase 2 (staff dashboard) built and shipped** — PR #1 on `phase-2-staff-dashboard`. One protected screen (Next 16 App Router + Drizzle + server actions): issue list urgent-first, expandable rows (transcript, audio placeholder, tickets), one-tap status, merge/split, inline `needs_review` transcript correction, shared-passcode gate, teal+gold. Verified live at 375px/1280px; lint + typecheck + build clean. Next: **Phase 3, WhatsApp intake + Sarvam ASR** (also brings the real audio that retires the placeholder). See the roadmap for detail.
+
+Phase 2 notes to carry forward:
+- **Audio playback is a placeholder** — seed `audio_url` is `seed://…` (no real files). Real playback is Phase 3 via Supabase Storage.
+- **Manual merge candidate list is same-category (any ward)** — a staff judgement. Phase 4's *automatic* dedup stays category+ward.
+- Live merge/split were verified by build + logic parity with the (live-verified) status action, not clicked through end-to-end. Do one manual click-through before demo rehearsal.
 
 ---
 
