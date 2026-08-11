@@ -174,4 +174,6 @@ Guardrails: ≥300 tickets over 90 days · median time to first status change <4
 - `Namma-MLA-Roadmap.md` — phased build roadmap; current status and Phase 0/1 decisions
 - `Namma-MLA-PRD.md` — full requirements, data model, edge cases
 - `web/` — the Next.js app (data model, seed/reset/verify scripts, README)
-- `Namma-MLA-Pitch.pptx` — 11-slide pitch deck (BUILT, no pricing; teal+gold; speaker notes on every slide). Regenerate via `scratchpad/build_deck.js` (pptxgenjs). Deck-only was built this pass; the live-demo script and staffer-interview guide are still open (roadmap Phase 6).
+- `Namma-MLA-Pitch.pptx` — 11-slide pitch deck (BUILT, no pricing; teal+gold; speaker notes on every slide). Regenerate via `scratchpad/build_deck.js` (pptxgenjs).
+- `Namma-MLA-Demo-Script.md` — Path A live-demo run-of-show (BUILT): 5 beats mapped to the deck.
+- `web/scripts/demo.ts` — runnable paced demo driver (`npm run demo`; `-- --auto` to rehearse). Still open in Phase 6: the real staffer interview + interview guide.
