@@ -1,0 +1,46 @@
+// Runtime configuration + service gating for Phase 3.
+//
+// The citizen loop is built to run WITHOUT live credentials: each external
+// service (WhatsApp send, media download, Sarvam ASR) checks whether its env is
+// present and falls back to an offline stub when it is not. This lets the whole
+// intake flow run against a simulated Meta webhook and the real Supabase data
+// model, with tickets landing in the dashboard, before any number is bought or
+// verified. Flip to live by filling web/.env.local — no code change.
+
+export const whatsappConfig = {
+  phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID ?? "",
+  accessToken: process.env.WHATSAPP_ACCESS_TOKEN ?? "",
+  verifyToken: process.env.WHATSAPP_VERIFY_TOKEN ?? "",
+  appSecret: process.env.WHATSAPP_APP_SECRET ?? "",
+  apiVersion: process.env.WHATSAPP_API_VERSION ?? "v21.0",
+};
+
+export const sarvamConfig = {
+  apiKey: process.env.SARVAM_API_KEY ?? "",
+  url: process.env.SARVAM_ASR_URL ?? "https://api.sarvam.ai/speech-to-text",
+  model: process.env.SARVAM_MODEL ?? "saarika:v2",
+};
+
+// True when we can actually call Meta's send API. Missing token => offline: we
+// log the outbound message to the DB instead of sending it.
+export function whatsappLive(): boolean {
+  return Boolean(whatsappConfig.accessToken && whatsappConfig.phoneNumberId);
+}
+
+export function sarvamLive(): boolean {
+  return Boolean(sarvamConfig.apiKey);
+}
+
+// Voice notes over this length are transcribed for the first 120s only and
+// flagged `truncated` for staff review (PRD 6.x).
+export const MAX_VOICE_SECONDS = 120;
+
+// ASR confidence below this routes the ticket to `needs_review`. Starting value
+// only — CONTEXT.md defers real calibration to ~30 Tamil samples before the
+// Phase 5 demo rehearsal. Seed data uses 0.42 (review) and 0.88 (clean), so 0.6
+// separates them; tune here once calibrated.
+export const NEEDS_REVIEW_THRESHOLD = 0.6;
+
+// A same-number message within this window attaches to the open ticket as a
+// note instead of creating a new one. PRD flags the 10-minute value as a guess.
+export const FOLLOW_UP_WINDOW_MS = 10 * 60 * 1000;

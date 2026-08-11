@@ -247,9 +247,11 @@ function MergeControl({ issueId }: { issueId: string }) {
 function TicketItem({ ticket, canSplit }: { ticket: TicketRow; canSplit: boolean }) {
   const [pending, start] = useTransition();
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(ticket.transcript ?? "");
+  const [draft, setDraft] = useState(ticket.transcript ?? ticket.rawText ?? "");
   const [error, setError] = useState<string | null>(null);
-  const isSeedAudio = ticket.audioUrl?.startsWith("seed://") ?? false;
+  // Only real http(s) URLs are playable. seed:// (seed data), stub:// (offline
+  // intake), and meta:// (pre-Storage live) are placeholders — no file yet.
+  const audioPlayable = ticket.audioUrl?.startsWith("http") ?? false;
 
   function save() {
     setError(null);
@@ -317,7 +319,7 @@ function TicketItem({ ticket, canSplit }: { ticket: TicketRow; canSplit: boolean
             <button
               onClick={() => {
                 setEditing(false);
-                setDraft(ticket.transcript ?? "");
+                setDraft(ticket.transcript ?? ticket.rawText ?? "");
               }}
               className="min-h-[36px] cursor-pointer rounded-md px-2 py-1 text-xs text-muted hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
             >
@@ -327,22 +329,21 @@ function TicketItem({ ticket, canSplit }: { ticket: TicketRow; canSplit: boolean
         </div>
       ) : (
         <p className="mt-1 text-sm text-foreground">
-          {ticket.transcript || (
-            <span className="text-muted">(no transcript)</span>
+          {ticket.transcript || ticket.rawText || (
+            <span className="text-muted">(no message text)</span>
           )}
         </p>
       )}
 
       <div className="mt-2 flex items-center gap-3">
-        {isSeedAudio ? (
-          <span
-            title={ticket.audioUrl ?? ""}
-            className="text-[11px] text-muted"
-          >
-            ▶ audio (demo placeholder)
-          </span>
-        ) : ticket.audioUrl ? (
-          <audio controls src={ticket.audioUrl} className="h-7" />
+        {ticket.audioUrl ? (
+          audioPlayable ? (
+            <audio controls src={ticket.audioUrl} className="h-7" />
+          ) : (
+            <span title={ticket.audioUrl} className="text-[11px] text-muted">
+              ▶ audio (placeholder — no file yet)
+            </span>
+          )
         ) : null}
 
         {!editing && (

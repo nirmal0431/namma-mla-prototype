@@ -122,17 +122,33 @@ Notes / follow-ups:
 
 Now wire the bot to the model you already trust.
 
-- [ ] Inbound text and voice on one number.
-- [ ] First-contact Tamil greeting explaining what the number does.
-- [ ] One inbound message creates one ticket. Follow-up within 10 min attaches as a note. (The 10-min window is a guess, PRD flag.)
-- [ ] Reject images/video/docs/stickers/location with one Tamil reply saying only text and voice are supported.
-- [ ] Voice over 120s: transcribe first 120s, flag `truncated`.
-- [ ] Send the ID confirmation within 10 seconds, before transcription finishes if needed. Tamil, contains the ID, tells them they can send the ID back to check status.
-- [ ] **Never auto-reply with the transcript.** Confirm receipt, not comprehension.
-- [ ] ASR runs, stores audio and transcript, attaches confidence, flags below-threshold as `needs_review`. Audio is never deleted.
-- [ ] Auto-categorise into the 8 categories with a cheap fast model. Urgency Normal/Urgent from safety language. Both staff-overridable.
+**Built offline-testable (no credentials / hosting yet).** Sarvam and WhatsApp
+sit behind interfaces that stub when keys are absent (`web/src/lib/config.ts`),
+so the whole loop runs against real Supabase with a simulated Meta webhook.
+Flip to live by filling `web/.env.local` — no code change. Drive it with
+`npm run simulate`.
 
-**Exit gate:** send a real Tamil voice note to the number, get an ID back in seconds, and see the ticket land in the dashboard with a transcript and confidence score.
+- [x] Inbound text and voice on one number. Webhook `GET`/`POST` at `web/src/app/api/whatsapp/route.ts`; Meta payload -> normalized inbound. Signature + verify-token in `whatsapp/verify.ts`.
+- [x] First-contact Tamil greeting explaining what the number does. (`templates.ts`)
+- [x] One inbound message creates one ticket (+ its own Issue). Follow-up within 10 min attaches as a note. (`intake.ts`; window is a PRD-flagged guess, `FOLLOW_UP_WINDOW_MS`.)
+- [x] Reject images/video/docs/stickers/location with one Tamil reply. No ticket.
+- [x] Voice over 120s: flagged `truncated` (`MAX_VOICE_SECONDS`). Actual first-120s trimming happens at live wiring (needs the real audio bytes).
+- [x] ID confirmation sent BEFORE transcription (<=10s target). Tamil, contains the ID, tells them to send it back to check status. Logged to `OutboundMessage`.
+- [x] **Never auto-reply with the transcript.** Confirmation is receipt-only.
+- [x] ASR (`asr/sarvam.ts`) stores audio + transcript + confidence + language; below `NEEDS_REVIEW_THRESHOLD` (0.6, pre-calibration) -> `needs_review`. Audio never deleted (retained as a durable ref).
+- [x] Auto-categorise into the 8 categories + urgency (`categorize.ts`). OFFLINE default is a Tamil/Tanglish keyword matcher; the "cheap fast model" drops in behind the same signature. Both staff-overridable.
+
+**Exit gate: PASSED offline.** `npm run simulate` runs seven scenarios; a
+Tamil voice note becomes a ticket with a TN-#### ID + confirmation and lands in
+the dashboard with transcript, confidence, and needs_review flagging. Text,
+follow-up-attach, unsupported-rejection, and truncation all verified. lint +
+typecheck + build clean.
+
+Notes / follow-ups before live:
+- **Live wiring TODO:** register the Meta number + webhook URL (Railway), add Sarvam key, and upload audio to a Supabase Storage bucket (`media.ts` currently returns a `stub://` / `meta://` ref; dashboard shows an "audio (placeholder — no file yet)" state for any non-http URL). Then trim voice to 120s using the downloaded bytes.
+- **Sarvam confidence threshold** is a starting guess (0.6); calibrate on ~30 real samples before the Phase 5 rehearsal (CONTEXT.md).
+- **Categoriser ambiguity:** a message with both drainage and water words (e.g. "சாக்கடை ... தண்ணீர்") tags water first. PRD says pick one; staff override in one tap. The LLM classifier will handle this better.
+- Dashboard fix folded in: ticket detail now shows `rawText` for text tickets (was voice-transcript-only).
 
 ---
 

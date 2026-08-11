@@ -1,0 +1,104 @@
+// Meta WhatsApp Cloud API webhook.
+//   GET  — one-time verification handshake (hub.challenge echo).
+//   POST — inbound messages. We verify the signature, normalize each message,
+//          and hand it to the intake pipeline.
+//
+// Returns 200 quickly even on handler errors: Meta retries non-2xx, which would
+// duplicate messages. We log failures instead. (Durable inbound queueing on
+// failure is a Phase 5 hardening item.)
+
+import { verifyChallenge, verifySignature } from "@/lib/whatsapp/verify";
+import { handleInbound } from "@/lib/intake";
+import type { NormalizedInbound } from "@/lib/whatsapp/types";
+
+export async function GET(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const challenge = verifyChallenge(
+    url.searchParams.get("hub.mode"),
+    url.searchParams.get("hub.verify_token"),
+    url.searchParams.get("hub.challenge"),
+  );
+  if (challenge === null) {
+    return new Response("Forbidden", { status: 403 });
+  }
+  return new Response(challenge, { status: 200 });
+}
+
+export async function POST(request: Request): Promise<Response> {
+  const raw = await request.text();
+  const sig = verifySignature(raw, request.headers.get("x-hub-signature-256"));
+  if (!sig.ok) {
+    return new Response("Invalid signature", { status: 401 });
+  }
+
+  let payload: MetaWebhook;
+  try {
+    payload = JSON.parse(raw) as MetaWebhook;
+  } catch {
+    return new Response("Bad JSON", { status: 400 });
+  }
+
+  const inbound = parseMetaWebhook(payload);
+  for (const msg of inbound) {
+    try {
+      await handleInbound(msg);
+    } catch (err) {
+      console.error(`[whatsapp] intake failed for ${msg.messageId}:`, err);
+    }
+  }
+
+  return new Response("OK", { status: 200 });
+}
+
+// --- Meta payload -> normalized inbound -----------------------------------
+
+interface MetaWebhook {
+  entry?: Array<{
+    changes?: Array<{
+      value?: {
+        messages?: MetaMessage[];
+      };
+    }>;
+  }>;
+}
+
+interface MetaMessage {
+  from: string; // digits, no "+"
+  id: string;
+  timestamp: string; // unix seconds
+  type: string; // text | audio | image | video | document | sticker | location | ...
+  text?: { body: string };
+  audio?: { id: string; mime_type: string; voice?: boolean };
+}
+
+export function parseMetaWebhook(payload: MetaWebhook): NormalizedInbound[] {
+  const out: NormalizedInbound[] = [];
+  for (const entry of payload.entry ?? []) {
+    for (const change of entry.changes ?? []) {
+      for (const m of change.value?.messages ?? []) {
+        out.push(normalizeMessage(m));
+      }
+    }
+  }
+  return out;
+}
+
+function normalizeMessage(m: MetaMessage): NormalizedInbound {
+  const base = {
+    messageId: m.id,
+    from: m.from.startsWith("+") ? m.from : `+${m.from}`,
+    timestamp: new Date(Number(m.timestamp) * 1000),
+  };
+
+  if (m.type === "text" && m.text) {
+    return { ...base, kind: "text", text: m.text.body };
+  }
+  if (m.type === "audio" && m.audio) {
+    return {
+      ...base,
+      kind: "voice",
+      media: { id: m.audio.id, mimeType: m.audio.mime_type },
+    };
+  }
+  return { ...base, kind: "unsupported", unsupportedType: m.type };
+}

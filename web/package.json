@@ -14,7 +14,8 @@
     "seed": "tsx scripts/seed.ts",
     "reset": "tsx scripts/reset.ts",
     "harden": "tsx scripts/harden.ts",
-    "verify": "tsx scripts/verify.ts"
+    "verify": "tsx scripts/verify.ts",
+    "simulate": "tsx scripts/simulate-inbound.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.2",
