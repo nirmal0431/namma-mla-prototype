@@ -205,9 +205,9 @@ Notes / follow-ups before live:
 
 ## Phase 6 — Pitch assembly (parallel, not blocking)
 
-- [ ] Finalise the 11-slide deck. No pricing on any slide.
-- [ ] Frame: "your office is drowning in paper and gets no credit for work it already does." Never "transparency" or "accountability."
-- [ ] Script the live demo around the big water cluster (the merge is the strongest visual).
+- [x] **11-slide deck built** — `Namma-MLA-Pitch.pptx` (repo root), editable PowerPoint, teal+gold (no party palette), **no pricing on any slide**. Flow: title → citizen problem → office problem → the insight (legible/trackable/countable) → citizen loop → staff screen → the 42→1 dedup hero → private-by-default → safety → the 90-day-pilot ask → one-sentence close. Speaker notes on every slide. Validated (structure + per-slide visual QA via Quick Look render). Regenerate with `scratchpad/build_deck.js` (pptxgenjs).
+- [x] Frame held throughout: "your office is drowning in paper and gets no credit for work it already does." Never "transparency" or "accountability." Private-by-default gets its own slide answering the MLA's unspoken fear.
+- [ ] **Script the live demo around the big water cluster** (the merge is the strongest visual) — not built yet; deck-only was the chosen scope this pass. Slide 7 is written to be the anchor for it.
 - [ ] Line up the highest-value input the whole project is missing: **one conversation with a real MLA office staffer** about how they handle petitions today. Do this in parallel from day one, it is worth more than a week of building.
 
 ---
