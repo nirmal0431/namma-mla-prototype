@@ -28,13 +28,18 @@ export function greeting(): string {
   ].join("\n");
 }
 
-// Receipt confirmation. Contains the ID and tells them to send the ID back to
-// check status. Confirms RECEIPT, not comprehension — no transcript echoed.
+// Receipt confirmation. Contains the ID and tells them how to check status —
+// by FORWARDING this whole message back, not by typing the number. Our target
+// user sent a voice note precisely because she doesn't type; asking her to
+// re-type "TN-2451" would reintroduce the literacy barrier (staffer-interview
+// finding). The status-check parser reads the code out of the forwarded text,
+// so a forward/reply just works. Confirms RECEIPT, not comprehension — no
+// transcript echoed.
 export function confirmation(referenceCode: string): string {
   return [
     `உங்கள் புகார் பதிவாகிவிட்டது.`,
     `உங்கள் எண்: ${referenceCode}`,
-    `நிலையை அறிய இந்த எண்ணை மீண்டும் அனுப்பவும்.`,
+    `நிலையை அறிய, இந்தச் செய்தியையே எங்களுக்குத் திருப்பி அனுப்புங்கள் (forward).`,
   ].join("\n");
 }
 
