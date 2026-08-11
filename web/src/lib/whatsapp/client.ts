@@ -9,7 +9,12 @@
 
 import { db } from "@/db";
 import { outboundMessages } from "@/db/schema";
-import { whatsappConfig, whatsappLive } from "@/lib/config";
+import {
+  whatsappConfig,
+  whatsappLive,
+  OUTBOUND_MAX_ATTEMPTS,
+  OUTBOUND_BACKOFF_MS,
+} from "@/lib/config";
 import type { TemplateKey } from "@/lib/templates";
 
 interface SendOpts {
@@ -32,7 +37,7 @@ export async function sendText(
   let result: SendResult;
 
   if (whatsappLive()) {
-    result = await postToMeta(to, body);
+    result = await sendWithRetry(to, body);
   } else {
     // Offline: pretend it went out. Visible in the simulator console.
     console.log(`[whatsapp:offline] -> ${to} (${opts.templateKey})\n${body}\n`);
@@ -50,6 +55,33 @@ export async function sendText(
   }
 
   return result;
+}
+
+// Retry transient send failures with exponential backoff before giving up.
+// A retry is only worthwhile for transient errors (network, HTTP 5xx / 429); a
+// 4xx (bad request, invalid number) will fail identically, so we stop early.
+async function sendWithRetry(to: string, body: string): Promise<SendResult> {
+  let last: SendResult = { delivered: false, status: "failed", live: true };
+  for (let attempt = 1; attempt <= OUTBOUND_MAX_ATTEMPTS; attempt++) {
+    last = await postToMeta(to, body);
+    if (last.delivered || !isTransient(last.errorCode)) return last;
+    if (attempt < OUTBOUND_MAX_ATTEMPTS) {
+      await sleep(OUTBOUND_BACKOFF_MS * 2 ** (attempt - 1));
+    }
+  }
+  return last; // exhausted attempts -> stays `failed`, surfaced in the dashboard
+}
+
+function isTransient(errorCode: string | undefined): boolean {
+  if (!errorCode) return true; // network/unknown error -> worth a retry
+  if (errorCode === "http_429") return true; // rate limited
+  const m = errorCode.match(/^http_(\d{3})$/);
+  if (m) return Number(m[1]) >= 500; // 5xx transient; 4xx permanent
+  return true; // fetch threw (e.g. timeout) -> transient
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
 }
 
 async function postToMeta(to: string, body: string): Promise<SendResult> {

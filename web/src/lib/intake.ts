@@ -14,22 +14,30 @@
 //    ASR confidence or truncation.
 //  - Non-text/voice media is refused with one Tamil reply and no ticket.
 
-import { and, desc, eq, gte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { citizens, issues, tickets, statusEvents } from "@/db/schema";
 import { nextReferenceCode, parseReferenceCode } from "@/lib/reference-code";
 import { categorize } from "@/lib/categorize";
 import { dedupTicket } from "@/lib/dedup";
+import { classifyInbound, isEmergency } from "@/lib/safety";
 import { transcribe } from "@/lib/asr/sarvam";
 import { fetchAndStoreAudio } from "@/lib/whatsapp/media";
 import { sendText } from "@/lib/whatsapp/client";
 import * as t from "@/lib/templates";
+import type { TemplateKey } from "@/lib/templates";
 import {
   FOLLOW_UP_WINDOW_MS,
   MAX_VOICE_SECONDS,
   NEEDS_REVIEW_THRESHOLD,
+  QUIET_WINDOW_MS,
+  isDemoTester,
 } from "@/lib/config";
 import type { NormalizedInbound } from "@/lib/whatsapp/types";
+
+// Ticket statuses that still accept a same-number follow-up attach. A reply to a
+// resolved/closed ticket is a NEW problem, not more detail on the old one.
+const OPEN_TICKET_STATUSES = ["received", "in_progress"] as const;
 
 export type IntakeOutcome =
   | { action: "created"; referenceCode: string; category: string; urgency: string; needsReview: boolean; truncated: boolean; folded: boolean }
@@ -37,10 +45,13 @@ export type IntakeOutcome =
   | { action: "rejected"; unsupportedType: string }
   | { action: "status_replied"; referenceCode: string; status: string }
   | { action: "status_not_found"; referenceCode: string }
+  | { action: "emergency" } // life-safety language -> emergency services, no ticket
+  | { action: "demo_refused" } // non-allowlisted number -> demo notice + 1100, no ticket
+  | { action: "non_grievance" } // greeting/thanks/spam -> one reply, no ticket
   | { action: "greeted" }; // greeting only (no grievance content)
 
 export async function handleInbound(msg: NormalizedInbound): Promise<IntakeOutcome> {
-  const { citizenId, firstContact } = await upsertCitizen(msg.from);
+  const citizen = await upsertCitizen(msg.from);
 
   // Unsupported media: one Tamil refusal, no ticket.
   if (msg.kind === "unsupported") {
@@ -56,14 +67,43 @@ export async function handleInbound(msg: NormalizedInbound): Promise<IntakeOutco
     if (code) return statusCheckReply(msg.from, code);
   }
 
+  // EMERGENCY (text-level) runs for EVERYONE, before the demo gate — a real
+  // person in danger must get emergency numbers, never the demo/1100 notice. A
+  // grievance bot must not be the only thing between someone and help. Voice
+  // emergencies are caught post-ASR (below) since we can't read audio here.
+  if (msg.kind === "text" && isEmergency(msg.text)) {
+    await sendText(msg.from, t.emergencyNotice(), { templateKey: "emergency_notice" });
+    return { action: "emergency" };
+  }
+
+  // DEMO GATE: any number NOT on the allowlist is refused a ticket and pointed
+  // to CM Helpline 1100 (CONTEXT.md risk #4). Applies to text AND voice, so a
+  // real person's voice note is refused BEFORE we spend ASR on it. Quiet-windowed
+  // so a repeat sender isn't pinged every message. (Gate is off when the
+  // allowlist is empty — offline dev / simulator; see config.isDemoTester.)
+  if (!isDemoTester(msg.from)) {
+    await noticeOncePerHour(citizen, msg.from, t.demoNotice(), "demo_notice");
+    return { action: "demo_refused" };
+  }
+
+  // NON-GRIEVANCE (text-level): a bare greeting / thanks / spam gets one Tamil
+  // nudge and no ticket, then we stay quiet for an hour. Conservative — anything
+  // not clearly a greeting falls through to a real grievance.
+  if (msg.kind === "text" && classifyInbound(msg.text) === "non_grievance") {
+    await noticeOncePerHour(citizen, msg.from, t.nonGrievanceReply(), "non_grievance");
+    return { action: "non_grievance" };
+  }
+
   // First contact gets the greeting explaining what the number does. We still
   // process the grievance they sent in the same message.
-  if (firstContact) {
+  if (citizen.firstContact) {
     await sendText(msg.from, t.greeting(), { templateKey: "greeting" });
   }
 
-  // Follow-up within the window attaches to the open ticket as a note.
-  const recent = await recentTicketFor(citizenId);
+  // Follow-up within the window attaches to a still-OPEN ticket as a note. A
+  // reply to a resolved/closed ticket is a new problem -> falls through to a new
+  // ticket instead of reopening a closed one.
+  const recent = await recentOpenTicketFor(citizen.citizenId);
   if (recent) {
     const note = await contentText(msg);
     await attachNote(recent.id, note);
@@ -74,7 +114,7 @@ export async function handleInbound(msg: NormalizedInbound): Promise<IntakeOutco
     return { action: "attached", referenceCode: recent.referenceCode };
   }
 
-  return createGrievance(citizenId, msg);
+  return createGrievance(citizen.citizenId, msg);
 }
 
 // --- helpers -------------------------------------------------------------
@@ -96,22 +136,61 @@ async function statusCheckReply(from: string, code: string): Promise<IntakeOutco
   return { action: "status_replied", referenceCode: code, status: ticket.status };
 }
 
-async function upsertCitizen(phone: string): Promise<{ citizenId: string; firstContact: boolean }> {
+interface Citizen {
+  citizenId: string;
+  firstContact: boolean;
+  lastNoticeAt: Date | null;
+}
+
+async function upsertCitizen(phone: string): Promise<Citizen> {
   const existing = await db.select().from(citizens).where(eq(citizens.phoneE164, phone));
-  if (existing[0]) return { citizenId: existing[0].id, firstContact: false };
+  if (existing[0]) {
+    return { citizenId: existing[0].id, firstContact: false, lastNoticeAt: existing[0].lastNoticeAt };
+  }
   const [created] = await db
     .insert(citizens)
     .values({ phoneE164: phone, preferredLanguage: "ta" })
     .returning();
-  return { citizenId: created.id, firstContact: true };
+  return { citizenId: created.id, firstContact: true, lastNoticeAt: null };
 }
 
-async function recentTicketFor(citizenId: string) {
+// Send a no-ticket NOTICE (demo refusal / non-grievance nudge) at most once per
+// quiet window, so a spammer or confused sender isn't pinged on every message.
+// Records the send time on the citizen. Emergency notices deliberately DON'T go
+// through here — life-safety replies are never suppressed.
+async function noticeOncePerHour(
+  citizen: Citizen,
+  phone: string,
+  body: string,
+  templateKey: TemplateKey,
+): Promise<void> {
+  if (
+    citizen.lastNoticeAt &&
+    Date.now() - citizen.lastNoticeAt.getTime() < QUIET_WINDOW_MS
+  ) {
+    return; // still inside the quiet window — stay silent
+  }
+  await sendText(phone, body, { templateKey });
+  await db
+    .update(citizens)
+    .set({ lastNoticeAt: new Date() })
+    .where(eq(citizens.id, citizen.citizenId));
+}
+
+// Most recent OPEN ticket from this number inside the follow-up window. Resolved
+// or closed tickets are excluded so a reply to a finished ticket starts fresh.
+async function recentOpenTicketFor(citizenId: string) {
   const cutoff = new Date(Date.now() - FOLLOW_UP_WINDOW_MS);
   const rows = await db
     .select()
     .from(tickets)
-    .where(and(eq(tickets.citizenId, citizenId), gte(tickets.createdAt, cutoff)))
+    .where(
+      and(
+        eq(tickets.citizenId, citizenId),
+        gte(tickets.createdAt, cutoff),
+        inArray(tickets.status, OPEN_TICKET_STATUSES as unknown as string[]),
+      ),
+    )
     .orderBy(desc(tickets.createdAt))
     .limit(1);
   return rows[0];
@@ -244,6 +323,13 @@ async function transcribeVoiceTicket(
 
   // Category is settled now — fold into a matching open cluster if one exists.
   const dedup = await dedupTicket(ticketId);
+
+  // Voice emergency is only detectable after transcription. The ticket already
+  // exists (this is an allowlisted tester), but life-safety still wins: also send
+  // the emergency-services reply so the citizen is pointed at real help.
+  if (isEmergency(tr.transcript)) {
+    await sendText(msg.from, t.emergencyNotice(), { templateKey: "emergency_notice" });
+  }
 
   return {
     action: "created",
