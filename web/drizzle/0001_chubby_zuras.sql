@@ -1,0 +1,1 @@
+ALTER TABLE "citizens" ADD COLUMN "last_notice_at" timestamp with time zone;

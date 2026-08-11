@@ -14,7 +14,10 @@ export type TemplateKey =
   | "follow_up_attached" // a quick follow-up was added to the same ticket
   | "status_update" // auto-sent when staff change the Issue status
   | "status_check_result" // reply to an inbound "check my ID" message
-  | "status_not_found"; // that ID was not recognised
+  | "status_not_found" // that ID was not recognised
+  | "demo_notice" // Phase 5: this is a demo number; real grievances -> 1100
+  | "emergency_notice" // Phase 5: life-safety language -> emergency services
+  | "non_grievance"; // Phase 5: greeting/thanks/spam, one reply, no ticket
 
 // First-contact greeting. Explains this is the office's grievance line and that
 // they can send a voice note in Tamil. (What the number does — not a menu.)
@@ -105,4 +108,35 @@ export function statusResult(referenceCode: string, status: string, lastChanged:
 // The inbound ID matched the pattern but no such ticket exists.
 export function statusNotFound(referenceCode: string): string {
   return `${referenceCode} எனும் எண் கண்டறியப்படவில்லை. உங்கள் எண்ணை சரிபார்த்து மீண்டும் அனுப்பவும்.`;
+}
+
+// --- Phase 5: safety messages -------------------------------------------
+
+// Sent to any number NOT on the demo allowlist. States plainly that this is a
+// demonstration number that is not monitored, and points real grievances to the
+// CM Helpline (1100). No ticket is created for them.
+export function demoNotice(): string {
+  return [
+    "இது ஒரு செயல்விளக்க (demo) எண் மட்டுமே — இது கண்காணிக்கப்படுவதில்லை.",
+    "உண்மையான புகார்களுக்கு முதல்வர் உதவி எண் 1100-ஐ தொடர்பு கொள்ளவும்.",
+  ].join("\n");
+}
+
+// Life-safety language detected. Points to emergency services and makes clear
+// this number cannot help with an emergency. Never "the office will handle it".
+export function emergencyNotice(): string {
+  return [
+    "இது அவசர உதவிக்கான எண் அல்ல.",
+    "உயிருக்கு ஆபத்து எனில் உடனடியாக அழைக்கவும்:",
+    "ஆம்புலன்ஸ் 108 · காவல் 100 · தீயணைப்பு 101 · அனைத்திற்கும் 112",
+  ].join("\n");
+}
+
+// Greeting / thanks / spam — one gentle Tamil nudge on how to actually file or
+// check a complaint. Sent once, then the number stays quiet for an hour.
+export function nonGrievanceReply(): string {
+  return [
+    "வணக்கம்! புகார் பதிவு செய்ய, உங்கள் பிரச்சினையை தமிழில் குரல் பதிவாகவோ எழுத்தாகவோ அனுப்பவும்.",
+    "நிலையை அறிய உங்கள் புகார் எண்ணை (TN-####) அனுப்பவும்.",
+  ].join("\n");
 }

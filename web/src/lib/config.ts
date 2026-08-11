@@ -53,3 +53,39 @@ export const DEDUP_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 // Phase 4 auto status-update rate limit: at most one automatic message per
 // ticket per hour, so a burst of staff status taps can't spam a citizen.
 export const STATUS_UPDATE_RATE_LIMIT_MS = 60 * 60 * 1000;
+
+// Phase 5 quiet window: after we send a number a no-ticket NOTICE (demo refusal
+// or non-grievance reply), we stay silent to it for this long. Stops a spammer
+// or a confused sender from being pinged on every message.
+export const QUIET_WINDOW_MS = 60 * 60 * 1000;
+
+// Phase 5 outbound retry: transient send failures are retried with exponential
+// backoff before the message is marked `failed` and surfaced in the dashboard.
+export const OUTBOUND_MAX_ATTEMPTS = 3;
+export const OUTBOUND_BACKOFF_MS = 300; // 300ms, 600ms, 1200ms ...
+
+// Phase 5 demo gate. The demo number must REFUSE to create tickets from real
+// grievances (CONTEXT.md risk #4) while still letting the presenter demo the
+// full flow. DEMO_ALLOWLIST is a comma-separated list of E.164 numbers that ARE
+// allowed to create tickets; every other number gets the Tamil demo-notice +
+// CM Helpline 1100 and no ticket.
+//
+// Read at CALL TIME (not module load) so tests/the simulator can toggle it. When
+// the allowlist is EMPTY the gate is OFF and everyone is treated as a tester —
+// this keeps offline dev and `npm run simulate` working. BEFORE A LIVE DEMO, set
+// DEMO_ALLOWLIST to your presenter/test numbers so real senders are refused.
+export function demoAllowlist(): Set<string> {
+  const raw = process.env.DEMO_ALLOWLIST ?? "";
+  return new Set(
+    raw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+}
+
+export function isDemoTester(phone: string): boolean {
+  const list = demoAllowlist();
+  if (list.size === 0) return true; // gate off: offline dev / simulator
+  return list.has(phone);
+}

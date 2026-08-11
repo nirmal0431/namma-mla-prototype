@@ -67,9 +67,11 @@ function image(from: string): NormalizedInbound {
 }
 
 async function run(label: string, msg: NormalizedInbound) {
-  const outcome = await handleInbound(msg);
+  // Header first, so the [whatsapp:offline] sends emitted inside handleInbound
+  // group under their own scenario instead of the previous one.
   console.log(`\n=== ${label} ===`);
-  console.log(JSON.stringify(outcome));
+  const outcome = await handleInbound(msg);
+  console.log(`-> ${JSON.stringify(outcome)}`);
   return outcome;
 }
 
@@ -163,6 +165,62 @@ async function main() {
       console.log("\n=== auto-update: staff set Issue -> in_progress ===");
       await applyIssueStatus(tk.issueId, "in_progress", null, "staff");
     }
+  }
+
+  // ----- Phase 5: safety + hardening --------------------------------------
+
+  // 11) EMERGENCY: life-safety language -> emergency-services reply, NO ticket.
+  await run(
+    "emergency: medical -> 108/112, no ticket",
+    text(phone(), "என் அப்பாவுக்கு மயக்கம், ஆம்புலன்ஸ் வேணும்"),
+  );
+
+  // 12) NON-GRIEVANCE: a bare greeting -> one Tamil nudge, no ticket.
+  await run("non-grievance: bare greeting -> nudge, no ticket", text(phone(), "வணக்கம்"));
+
+  // 13) DEMO GATE: with an allowlist set, a real grievance from a number NOT on
+  //     it is refused and pointed to CM Helpline 1100 — no ticket. (The gate is
+  //     off by default so the scenarios above still create tickets.)
+  process.env.DEMO_ALLOWLIST = "+919900000001";
+  await run(
+    "demo gate: real grievance from non-allowlisted number -> refused",
+    text(phone(), "எங்க தெருவுல தண்ணீர் வரலை"),
+  );
+  //     ...while an allowlisted presenter number still creates a ticket.
+  await run(
+    "demo gate: allowlisted number still creates a ticket",
+    text("+919900000001", "மின்சாரம் அடிக்கடி போகுது", "ward_1"),
+  );
+  delete process.env.DEMO_ALLOWLIST;
+
+  // 14) RESOLVED -> NEW: a reply to a RESOLVED ticket is a new problem, so it
+  //     opens a fresh ticket instead of attaching to the finished one.
+  const rFrom = phone();
+  const firstTicket = await run(
+    "resolved->new: first ticket (electricity)",
+    text(rFrom, "மின்சாரம் பிரச்சினை", "ward_3"),
+  );
+  if (firstTicket.action === "created") {
+    const [tk] = await db
+      .select()
+      .from(tickets)
+      .where(eq(tickets.referenceCode, firstTicket.referenceCode));
+    if (tk?.issueId) {
+      console.log("\n=== resolved->new: staff resolve the first ticket ===");
+      await applyIssueStatus(tk.issueId, "resolved", null, "staff");
+    }
+    const secondTicket = await run(
+      "resolved->new: same number sends a NEW problem within the window",
+      text(rFrom, "ரோட்டுல பெரிய பள்ளம்", "ward_3"),
+    );
+    const isNew =
+      secondTicket.action === "created" &&
+      secondTicket.referenceCode !== firstTicket.referenceCode;
+    console.log(
+      `first=${firstTicket.referenceCode} second=${
+        secondTicket.action === "created" ? secondTicket.referenceCode : secondTicket.action
+      } -> ${isNew ? "NEW ticket (correct)" : "attached/other"}`,
+    );
   }
 
   console.log("\nDone. Open the dashboard to see the new tickets.");

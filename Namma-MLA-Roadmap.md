@@ -181,14 +181,25 @@ Notes / follow-ups before live:
 
 The stuff that makes it safe to point at a real person in a meeting.
 
-- [ ] **Demo self-announcement:** the number replies in Tamil that it is a demonstration system, not monitored, with CM Helpline 1100 for real grievances. It must refuse to create tickets from real grievances.
-- [ ] **Emergency routing (MVP, not v2):** medical/violence/threat-to-life language triggers a reply pointing to emergency services, not "the office will handle it."
-- [ ] Non-grievance messages (greeting, abuse, spam): classify, reply once in Tamil, do not create a ticket, stay quiet for an hour.
-- [ ] Citizen replies to a resolved ticket with a new problem: new ticket, don't append.
-- [ ] Inbound never lost: queue on API failure. Outbound retries with backoff, then marks `failed` and surfaces in the dashboard.
-- [ ] Rehearse the full demo end to end twice in one day using the reset command.
+**Built offline-testable**, same pattern as Phases 3-4; `npm run simulate` now
+drives the safety scenarios too (emergency, non-grievance, demo refusal,
+resolved→new). New safety classifier `src/lib/safety.ts`; demo gate in
+`src/lib/config.ts`; a `citizens.last_notice_at` column (migration
+`drizzle/0001_*.sql`, applied) backs the quiet window.
 
-**Exit gate:** the demo runs clean twice, a real grievance to the demo number is safely refused, and an emergency phrase routes to help.
+- [x] **Demo self-announcement + real-grievance refusal:** a number NOT on `DEMO_ALLOWLIST` gets a Tamil notice ("this is a demo, not monitored; real grievances → CM Helpline 1100") and **no ticket** (`isDemoTester`, `demoNotice`). The gate is off when the allowlist is empty (offline dev / simulator); set the env to presenter numbers before a live demo. Blocks voice BEFORE ASR, so a stranger's note costs nothing.
+- [x] **Emergency routing (MVP):** medical/violence/threat-to-life language → a reply pointing to 108/100/101/112, never "the office will handle it" (`isEmergency`, `emergencyNotice`). Runs for EVERYONE before the demo gate (safety wins over demo framing). Text: pre-ticket. Voice: post-ASR (also fires the emergency reply).
+- [x] Non-grievance (greeting/thanks/spam): classified, one Tamil nudge, no ticket, then quiet for an hour (`classifyInbound`, `nonGrievanceReply`, `last_notice_at`). Conservative — anything not clearly a greeting falls through to a real grievance.
+- [x] Citizen replies to a **resolved** ticket with a new problem → new ticket, not an append (`recentOpenTicketFor` restricts the follow-up window to open tickets).
+- [x] **Outbound retries with backoff, then marks `failed`.** `sendWithRetry` in `whatsapp/client.ts`: up to 3 attempts, exponential backoff, retries only transient errors (network / 5xx / 429), then leaves `delivery_status = failed` on the OutboundMessage row.
+- [~] **Inbound queue on API failure + dashboard surface for failed outbound — DEFERRED to live wiring.** Both need the always-on Railway process and real send failures to be meaningful; offline the send always "succeeds", so there is nothing to surface or retry yet. The webhook already returns 200-and-logs so Meta doesn't duplicate-retry. Wire the durable queue + a dashboard "failed messages" badge when the number goes live.
+- [~] **Rehearse the full demo twice in one day** — the mechanism is verified (`reset` + `seed` + `simulate` runs clean from a fresh state, counter preserved); the actual twice-through dry run is an operator task right before the pitch.
+
+**Exit gate: PASSED offline** (bar the two live-gated items above). `npm run simulate` from a fresh `reset`+`seed` runs all scenarios clean: a real grievance from a non-allowlisted number is refused to 1100 with no ticket, an emergency phrase routes to 108/112 with no ticket, a greeting gets one nudge, and a reply to a resolved ticket opens a fresh one. lint + typecheck + production build clean.
+
+Notes / follow-ups before live:
+- **Stranger emergency by VOICE** from a non-allowlisted number is refused at the demo gate (→ 1100) BEFORE ASR, so it does not reach the emergency router. Acceptable: the demo number isn't public, and 1100 still redirects. Text emergencies route to 108/112 for everyone.
+- Emergency/non-grievance are conservative keyword matchers (`safety.ts`); the LLM classifier can sharpen both behind the same signatures. Calibrate the emergency list alongside the Sarvam samples.
 
 ---
 

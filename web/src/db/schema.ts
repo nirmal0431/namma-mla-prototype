@@ -26,6 +26,10 @@ export const citizens = pgTable("citizens", {
   preferredLanguage: text("preferred_language").notNull().default("ta"), // ta | en
   firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
   consentGivenAt: timestamp("consent_given_at", { withTimezone: true }), // null in prototype
+  // Phase 5: last time we sent this number a no-ticket NOTICE (demo refusal or
+  // non-grievance reply). Used to stay quiet for an hour so a spammer or a
+  // confused sender can't be pinged repeatedly. Null = never noticed.
+  lastNoticeAt: timestamp("last_notice_at", { withTimezone: true }),
 });
 
 // --- Issue ---------------------------------------------------------------
