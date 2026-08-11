@@ -17,8 +17,9 @@
 import { and, desc, eq, gte } from "drizzle-orm";
 import { db } from "@/db";
 import { citizens, issues, tickets, statusEvents } from "@/db/schema";
-import { nextReferenceCode } from "@/lib/reference-code";
+import { nextReferenceCode, parseReferenceCode } from "@/lib/reference-code";
 import { categorize } from "@/lib/categorize";
+import { dedupTicket } from "@/lib/dedup";
 import { transcribe } from "@/lib/asr/sarvam";
 import { fetchAndStoreAudio } from "@/lib/whatsapp/media";
 import { sendText } from "@/lib/whatsapp/client";
@@ -31,9 +32,11 @@ import {
 import type { NormalizedInbound } from "@/lib/whatsapp/types";
 
 export type IntakeOutcome =
-  | { action: "created"; referenceCode: string; category: string; urgency: string; needsReview: boolean; truncated: boolean }
+  | { action: "created"; referenceCode: string; category: string; urgency: string; needsReview: boolean; truncated: boolean; folded: boolean }
   | { action: "attached"; referenceCode: string }
   | { action: "rejected"; unsupportedType: string }
+  | { action: "status_replied"; referenceCode: string; status: string }
+  | { action: "status_not_found"; referenceCode: string }
   | { action: "greeted" }; // greeting only (no grievance content)
 
 export async function handleInbound(msg: NormalizedInbound): Promise<IntakeOutcome> {
@@ -43,6 +46,14 @@ export async function handleInbound(msg: NormalizedInbound): Promise<IntakeOutco
   if (msg.kind === "unsupported") {
     await sendText(msg.from, t.unsupportedMedia(), { templateKey: "unsupported_media" });
     return { action: "rejected", unsupportedType: msg.unsupportedType ?? "unknown" };
+  }
+
+  // Status check: a text carrying a TN-#### code is a "check my ID" request, not
+  // a grievance. Answer with the current status and create no ticket. Checked
+  // before greeting/follow-up so forwarding the confirmation message just works.
+  if (msg.kind === "text") {
+    const code = parseReferenceCode(msg.text);
+    if (code) return statusCheckReply(msg.from, code);
   }
 
   // First contact gets the greeting explaining what the number does. We still
@@ -67,6 +78,23 @@ export async function handleInbound(msg: NormalizedInbound): Promise<IntakeOutco
 }
 
 // --- helpers -------------------------------------------------------------
+
+// Answer an inbound status check. Looks up the ticket by its reference code and
+// replies with the current status + last-change date (fixed Tamil template,
+// never the transcript). Unknown code gets the not-found reply. No ticket is
+// created either way.
+async function statusCheckReply(from: string, code: string): Promise<IntakeOutcome> {
+  const [ticket] = await db.select().from(tickets).where(eq(tickets.referenceCode, code));
+  if (!ticket) {
+    await sendText(from, t.statusNotFound(code), { templateKey: "status_not_found" });
+    return { action: "status_not_found", referenceCode: code };
+  }
+  await sendText(from, t.statusResult(code, ticket.status, ticket.statusChangedAt), {
+    templateKey: "status_check_result",
+    ticketId: ticket.id,
+  });
+  return { action: "status_replied", referenceCode: code, status: ticket.status };
+}
 
 async function upsertCitizen(phone: string): Promise<{ citizenId: string; firstContact: boolean }> {
   const existing = await db.select().from(citizens).where(eq(citizens.phoneE164, phone));
@@ -117,7 +145,7 @@ async function createGrievance(citizenId: string, msg: NormalizedInbound): Promi
       .insert(issues)
       .values({
         category: cat.category,
-        ward: null,
+        ward: msg.ward ?? null,
         summary: initialText.slice(0, 120) || `Voice report ${referenceCode}`,
         reportCount: 1,
         urgency: cat.urgency,
@@ -136,7 +164,7 @@ async function createGrievance(citizenId: string, msg: NormalizedInbound): Promi
         categorySource: "auto",
         urgency: cat.urgency,
         status: "received",
-        ward: null,
+        ward: msg.ward ?? null,
         needsReview: msg.kind === "voice", // pending ASR; cleared if confident
       })
       .returning();
@@ -157,8 +185,10 @@ async function createGrievance(citizenId: string, msg: NormalizedInbound): Promi
     ticketId,
   });
 
-  // Text is done. Voice runs ASR + (re)categorisation and updates the ticket.
+  // Text is done: category is known now, so run dedup immediately. Voice defers
+  // dedup until after ASR, when its category is actually known.
   if (msg.kind === "text") {
+    const dedup = await dedupTicket(ticketId);
     return {
       action: "created",
       referenceCode,
@@ -166,6 +196,7 @@ async function createGrievance(citizenId: string, msg: NormalizedInbound): Promi
       urgency: cat.urgency,
       needsReview: false,
       truncated: false,
+      folded: dedup.folded,
     };
   }
 
@@ -211,6 +242,9 @@ async function transcribeVoiceTicket(
       .where(eq(issues.id, ticket.issueId));
   }
 
+  // Category is settled now — fold into a matching open cluster if one exists.
+  const dedup = await dedupTicket(ticketId);
+
   return {
     action: "created",
     referenceCode,
@@ -218,5 +252,6 @@ async function transcribeVoiceTicket(
     urgency: cat.urgency,
     needsReview,
     truncated,
+    folded: dedup.folded,
   };
 }

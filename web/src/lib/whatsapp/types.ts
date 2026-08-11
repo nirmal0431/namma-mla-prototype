@@ -23,6 +23,14 @@ export interface NormalizedInbound {
   // unsupported: image | video | document | sticker | location | contacts | ...
   unsupportedType?: string;
 
+  // Optional ward for the report. Live intake CANNOT auto-detect ward (ward
+  // auto-detection is explicitly out of scope), so the real Meta parser leaves
+  // this undefined and the ticket is created ward-less — staff assign the ward
+  // in the dashboard. The offline simulator sets it so the Phase 4 category+ward
+  // auto-dedup can be exercised (e.g. a new water/ward_1 report folding into the
+  // seeded 42-ticket cluster).
+  ward?: string;
+
   // ONLY set by the offline simulator — never by the real Meta parser. Lets the
   // ASR stub return a known transcript so the loop is testable without Sarvam.
   simulated?: {

@@ -11,73 +11,26 @@ import { and, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { issues, tickets, statusEvents } from "@/db/schema";
 import { isAuthed, signOut } from "@/lib/auth";
-import {
-  STATUSES,
-  CLOSE_REASONS,
-  type Status,
-} from "@/lib/reference";
+import { applyIssueStatus } from "@/lib/status";
 
 async function requireAuth() {
   if (!(await isAuthed())) throw new Error("Not authorised");
 }
 
-function isStatus(v: string): v is Status {
-  return (STATUSES as readonly string[]).includes(v);
-}
-
 // --- Status change -------------------------------------------------------
-// One tap. Updates the Issue, appends an append-only StatusEvent, and
-// propagates the new status down to every linked Ticket. closed_no_action
-// requires a reason from the fixed list.
+// One tap. Delegates to the status core (applyIssueStatus): updates the Issue,
+// appends an append-only StatusEvent, propagates to every linked Ticket, and —
+// new in Phase 4 — auto-sends each linked citizen a fixed Tamil update. Staff
+// write nothing. closed_no_action requires a reason from the fixed list.
 export async function setIssueStatus(
   issueId: string,
   status: string,
   closeReason?: string | null,
 ): Promise<{ ok: boolean; error?: string }> {
   await requireAuth();
-  if (!isStatus(status)) return { ok: false, error: "Unknown status" };
-
-  if (status === "closed_no_action") {
-    const valid = (CLOSE_REASONS as readonly { key: string }[]).some(
-      (r) => r.key === closeReason,
-    );
-    if (!valid) return { ok: false, error: "A close reason is required." };
-  }
-
-  await db.transaction(async (tx) => {
-    const [issue] = await tx.select().from(issues).where(eq(issues.id, issueId));
-    if (!issue) throw new Error("Issue not found");
-    if (issue.status === status && status !== "closed_no_action") return;
-
-    const now = new Date();
-    await tx
-      .update(issues)
-      .set({
-        status,
-        closeReason: status === "closed_no_action" ? closeReason ?? null : null,
-        statusChangedAt: now,
-      })
-      .where(eq(issues.id, issueId));
-
-    await tx.insert(statusEvents).values({
-      issueId,
-      fromStatus: issue.status,
-      toStatus: status,
-      changedBy: "staff",
-    });
-
-    await tx
-      .update(tickets)
-      .set({
-        status,
-        closeReason: status === "closed_no_action" ? closeReason ?? null : null,
-        statusChangedAt: now,
-      })
-      .where(eq(tickets.issueId, issueId));
-  });
-
-  revalidatePath("/");
-  return { ok: true };
+  const res = await applyIssueStatus(issueId, status, closeReason ?? null, "staff");
+  if (res.ok) revalidatePath("/");
+  return { ok: res.ok, error: res.error };
 }
 
 // --- Merge ---------------------------------------------------------------

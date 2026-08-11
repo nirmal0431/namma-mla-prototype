@@ -156,15 +156,24 @@ Notes / follow-ups before live:
 
 The features that make the pitch land, on top of a working loop.
 
-- [ ] **Duplicate detection:** compare each new ticket to open tickets in the same category and ward from the last 30 days. Above threshold, attach to the parent Issue and bump the count.
-- [ ] Merged citizens still get their own ID and their own updates. **Never told they were merged.**
-- [ ] **Status check:** an inbound message matching the ID pattern returns current status + last-change date in Tamil. Unknown ID gets a Tamil not-found reply.
-- [ ] **Auto status-update:** on every Issue status change, fire a Tamil message to every linked citizen. Staff write nothing.
-- [ ] Four fixed Tamil templates only, ID and status substituted in. **No LLM text to citizens.**
-- [ ] `Closed - no action possible` requires a reason from a fixed list, included in the message.
-- [ ] Rate limit: max one auto-message per ticket per hour.
+**Built offline-testable**, on the same stubs as Phase 3. `npm run simulate` now
+also drives the four Phase 4 behaviours; core status-change logic was lifted out
+of the staff action into `src/lib/status.ts` so the simulator can trigger a
+status change end-to-end (it can't hold the staff auth cookie).
 
-**Exit gate:** change one Issue status in the dashboard and watch the citizen's phone get a correct Tamil update. File a duplicate and watch it fold into the big cluster.
+- [x] **Duplicate detection:** each new ticket folds into a matching OPEN Issue — same category + ward, last 30 days, biggest cluster wins — bumping its count instead of spawning a second Issue. (`src/lib/dedup.ts`, `dedupTicket`.) In this prototype the "threshold" IS category+ward+recency+open; the LLM classifier sharpens the category signal behind the same seam. Text dedups on creation; voice after ASR (once category is known). Live intake is ward-less (no ward auto-detection — out of scope), so live fold needs a ward; the simulator sets one to exercise it.
+- [x] Merged citizens still get their own ID + own confirmation; only the Issue link changes; the folded ticket adopts the parent's status. **Never told they were merged.** Merge/split stay silent (no auto-update) for the same reason.
+- [x] **Status check:** an inbound text carrying a `TN-####` code (incl. a forwarded confirmation) returns current status + last-change date in Tamil. Unknown ID gets a Tamil not-found reply. Checked before greeting/follow-up; creates no ticket. (`parseReferenceCode`, `statusCheckReply`.)
+- [x] **Auto status-update:** every real Issue status change fires a fixed Tamil message to every linked citizen. Staff write nothing. (`applyIssueStatus` -> `notifyStatusUpdate`.) A re-tap of the same status is a no-op (no message).
+- [x] Fixed Tamil templates only, ID + status substituted in (`status_update`, `status_check_result`, `status_not_found`). **No LLM text to citizens.** Citizen-facing status/reason strings live in `templates.ts`, separate from the staff-only labels.
+- [x] `closed_no_action` requires a reason from the fixed list; its Tamil text is included in the update message.
+- [x] Rate limit: max one auto-message per ticket per hour (checked against `OutboundMessage`).
+
+**Exit gate: PASSED offline.** `npm run simulate` shows: a new water/ward_1 report folds into the seeded cluster (report_count 42 -> 43); a citizen sends their ID back and gets status + date; an unknown ID gets not-found; a standalone ticket moved to `in_progress` produces the citizen's Tamil `status_update`. lint + typecheck + production build clean.
+
+Notes / follow-ups before live:
+- **Ward on live intake:** real intake creates ward-less tickets, so category+ward auto-dedup only fires once a ward is known (staff assignment, or a future ward step). Null-ward tickets still dedup against each other (same category, both ward-null). The demo drives warded dedup via the simulator.
+- **Big-cluster fan-out:** changing the 42-ticket water cluster's status messages all 42 (now 43) linked citizens — correct, but a heavy action. Fine for the demo; the per-ticket hourly rate limit prevents repeat spam.
 
 ---
 

@@ -11,8 +11,11 @@
 // >120s voice flagged truncated.
 
 import "./env";
-import { client } from "@/db";
+import { eq } from "drizzle-orm";
+import { db, client } from "@/db";
+import { issues, tickets } from "@/db/schema";
 import { handleInbound } from "@/lib/intake";
+import { applyIssueStatus } from "@/lib/status";
 import type { NormalizedInbound } from "@/lib/whatsapp/types";
 
 // Per-run salt so re-running within the 10-min follow-up window still gets
@@ -29,6 +32,7 @@ function voice(
   transcript: string,
   confidence: number,
   durationSeconds = 20,
+  ward?: string,
 ): NormalizedInbound {
   return {
     messageId: `sim-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -37,16 +41,18 @@ function voice(
     kind: "voice",
     media: { id: `sim-media-${n}`, mimeType: "audio/ogg", durationSeconds },
     simulated: { transcript, confidence, language: "ta" },
+    ward,
   };
 }
 
-function text(from: string, body: string): NormalizedInbound {
+function text(from: string, body: string, ward?: string): NormalizedInbound {
   return {
     messageId: `sim-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     from,
     timestamp: new Date(),
     kind: "text",
     text: body,
+    ward,
   };
 }
 
@@ -64,6 +70,17 @@ async function run(label: string, msg: NormalizedInbound) {
   const outcome = await handleInbound(msg);
   console.log(`\n=== ${label} ===`);
   console.log(JSON.stringify(outcome));
+  return outcome;
+}
+
+// Report count of the seeded big water cluster (water / ward_1), so the dedup
+// fold is visible on the console.
+async function waterClusterCount(): Promise<number> {
+  const rows = await db
+    .select({ count: issues.reportCount })
+    .from(issues)
+    .where(eq(issues.category, "water"));
+  return Math.max(0, ...rows.map((r) => r.count));
 }
 
 async function main() {
@@ -97,6 +114,56 @@ async function main() {
     "voice / truncated (>120s)",
     voice(phone(), "தண்ணீர் டேங்க் நிறைய நாளா சுத்தம் பண்ணலை", 0.9, 200),
   );
+
+  // ----- Phase 4 -----------------------------------------------------------
+
+  // 7) DEDUP: a new water report in Gandhi Nagar (ward_1) folds into the seeded
+  //    42-ticket cluster instead of spawning its own Issue. Count goes up by 1.
+  const before = await waterClusterCount();
+  const dup = await run(
+    "dedup: water / ward_1 -> folds into big cluster",
+    voice(phone(), "எங்க தெருவுல இன்னும் தண்ணீர் வரலை", 0.9, 20, "ward_1"),
+  );
+  const after = await waterClusterCount();
+  console.log(
+    `water cluster report_count: ${before} -> ${after} (folded=${dup.action === "created" ? dup.folded : "n/a"})`,
+  );
+
+  // 8) STATUS CHECK: a citizen files, then sends their ID back to check status.
+  const checker = phone();
+  const filed = await run(
+    "status-check setup: new electricity ticket",
+    text(checker, "மின்சாரம் அடிக்கடி போகுது"),
+  );
+  if (filed.action === "created") {
+    await run(
+      "status check: citizen sends the ID back",
+      text(checker, `என் புகார் ${filed.referenceCode} நிலை என்ன?`),
+    );
+  }
+
+  // 9) STATUS CHECK: an unknown ID -> Tamil not-found reply.
+  await run("status check: unknown ID", text(phone(), "TN-9999"));
+
+  // 10) AUTO-UPDATE: staff move a ticket's Issue to in_progress and the citizen
+  //     gets a fixed Tamil status message (see the [whatsapp:offline] log below).
+  //     Uses certificates/ward_4 — no open seed cluster there, so the ticket
+  //     stays a standalone `received` Issue and the transition is a real change.
+  const notifyMe = phone();
+  const forUpdate = await run(
+    "auto-update setup: new certificates ticket",
+    text(notifyMe, "பட்டா மாறுதல் இன்னும் ஆகலை", "ward_4"),
+  );
+  if (forUpdate.action === "created") {
+    const [tk] = await db
+      .select()
+      .from(tickets)
+      .where(eq(tickets.referenceCode, forUpdate.referenceCode));
+    if (tk?.issueId) {
+      console.log("\n=== auto-update: staff set Issue -> in_progress ===");
+      await applyIssueStatus(tk.issueId, "in_progress", null, "staff");
+    }
+  }
 
   console.log("\nDone. Open the dashboard to see the new tickets.");
   await client.end();

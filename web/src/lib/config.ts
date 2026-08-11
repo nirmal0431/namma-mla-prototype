@@ -44,3 +44,12 @@ export const NEEDS_REVIEW_THRESHOLD = 0.6;
 // A same-number message within this window attaches to the open ticket as a
 // note instead of creating a new one. PRD flags the 10-minute value as a guess.
 export const FOLLOW_UP_WINDOW_MS = 10 * 60 * 1000;
+
+// Phase 4 duplicate detection: a new ticket is compared to OPEN issues in the
+// same category + ward created within this window. Above the match it folds
+// into that parent Issue and bumps its count. 30 days per the roadmap.
+export const DEDUP_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+// Phase 4 auto status-update rate limit: at most one automatic message per
+// ticket per hour, so a burst of staff status taps can't spam a citizen.
+export const STATUS_UPDATE_RATE_LIMIT_MS = 60 * 60 * 1000;
