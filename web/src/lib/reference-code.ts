@@ -26,3 +26,14 @@ export async function nextReferenceCode(): Promise<string> {
   const n = rows[0].value;
   return `TN-${String(n).padStart(4, "0")}`;
 }
+
+// Extract a TN-#### reference code from an inbound message so a citizen can
+// check status by sending their ID back (Phase 4). Requires the "TN" marker so
+// a grievance that merely mentions numbers is not mistaken for a status check.
+// Tolerant of case, an optional space/dash separator, and surrounding text
+// (e.g. the forwarded confirmation message). Returns the normalised code.
+export function parseReferenceCode(input: string | null | undefined): string | null {
+  const m = (input ?? "").match(/\bTN[\s-]?(\d{3,6})\b/i);
+  if (!m) return null;
+  return `TN-${m[1].padStart(4, "0")}`;
+}

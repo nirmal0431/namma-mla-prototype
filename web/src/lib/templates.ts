@@ -11,7 +11,10 @@ export type TemplateKey =
   | "greeting" // first contact, explains what the number does
   | "confirmation" // receipt + ticket ID, sent within 10s
   | "unsupported_media" // only text and voice are supported
-  | "follow_up_attached"; // a quick follow-up was added to the same ticket
+  | "follow_up_attached" // a quick follow-up was added to the same ticket
+  | "status_update" // auto-sent when staff change the Issue status
+  | "status_check_result" // reply to an inbound "check my ID" message
+  | "status_not_found"; // that ID was not recognised
 
 // First-contact greeting. Explains this is the office's grievance line and that
 // they can send a voice note in Tamil. (What the number does — not a menu.)
@@ -40,4 +43,66 @@ export function unsupportedMedia(): string {
 // A follow-up within the window was attached to the existing ticket. No new ID.
 export function followUpAttached(referenceCode: string): string {
   return `உங்கள் கூடுதல் தகவல் ${referenceCode} எண்ணுடன் சேர்க்கப்பட்டது.`;
+}
+
+// --- Phase 4: status messages -------------------------------------------
+// Citizen-facing Tamil status words. Kept HERE (not reused from reference.ts's
+// STATUS_META, which is staff-only) so the tone sent to a citizen stays under
+// this file's control. Fixed strings — no LLM text ever reaches a citizen.
+const CITIZEN_STATUS_TA: Record<string, string> = {
+  received: "பெறப்பட்டது",
+  in_progress: "நடவடிக்கை எடுக்கப்படுகிறது",
+  resolved: "தீர்க்கப்பட்டது",
+  closed_no_action: "மூடப்பட்டது — நடவடிக்கை இயலாது",
+};
+
+// Tamil for the fixed close reasons (keys mirror reference.ts CLOSE_REASONS).
+// Included in the closed-status message so the citizen learns why.
+const CITIZEN_CLOSE_REASON_TA: Record<string, string> = {
+  not_our_jurisdiction: "இது இந்த அலுவலகத்தின் அதிகார எல்லைக்கு உட்படாதது",
+  duplicate_external: "வேறு வழியில் ஏற்கனவே கையாளப்பட்டது",
+  insufficient_info: "நடவடிக்கை எடுக்க போதிய தகவல் இல்லை",
+  resolved_by_dept: "சம்பந்தப்பட்ட துறையால் தீர்க்கப்பட்டது",
+  not_a_grievance: "இது ஒரு குடிமை புகார் அல்ல",
+};
+
+function statusTa(status: string): string {
+  return CITIZEN_STATUS_TA[status] ?? status;
+}
+
+function fmtDate(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()}`;
+}
+
+// Auto-update fired when staff move the Issue's status. ID + new status only.
+// For closed_no_action, the fixed-list reason is appended.
+export function statusUpdate(
+  referenceCode: string,
+  status: string,
+  closeReason?: string | null,
+): string {
+  const lines = [
+    `உங்கள் புகார் ${referenceCode}`,
+    `புதிய நிலை: ${statusTa(status)}`,
+  ];
+  if (status === "closed_no_action" && closeReason && CITIZEN_CLOSE_REASON_TA[closeReason]) {
+    lines.push(`காரணம்: ${CITIZEN_CLOSE_REASON_TA[closeReason]}`);
+  }
+  return lines.join("\n");
+}
+
+// Reply to a citizen who sent their ID back to check status. Current status +
+// the date it last changed. Never echoes the grievance content.
+export function statusResult(referenceCode: string, status: string, lastChanged: Date): string {
+  return [
+    `புகார் ${referenceCode}`,
+    `நிலை: ${statusTa(status)}`,
+    `கடைசி புதுப்பிப்பு: ${fmtDate(lastChanged)}`,
+  ].join("\n");
+}
+
+// The inbound ID matched the pattern but no such ticket exists.
+export function statusNotFound(referenceCode: string): string {
+  return `${referenceCode} எனும் எண் கண்டறியப்படவில்லை. உங்கள் எண்ணை சரிபார்த்து மீண்டும் அனுப்பவும்.`;
 }
