@@ -176,4 +176,5 @@ Guardrails: ≥300 tickets over 90 days · median time to first status change <4
 - `web/` — the Next.js app (data model, seed/reset/verify scripts, README)
 - `Namma-MLA-Pitch.pptx` — 11-slide pitch deck (BUILT, no pricing; teal+gold; speaker notes on every slide). Regenerate via `scratchpad/build_deck.js` (pptxgenjs).
 - `Namma-MLA-Demo-Script.md` — Path A live-demo run-of-show (BUILT): 5 beats mapped to the deck.
-- `web/scripts/demo.ts` — runnable paced demo driver (`npm run demo`; `-- --auto` to rehearse). Still open in Phase 6: the real staffer interview + interview guide.
+- `web/scripts/demo.ts` — runnable paced demo driver (`npm run demo`; `-- --auto` to rehearse).
+- `Namma-MLA-Staffer-Interview.md` — interview guide for the (still-unheld) real office-staffer conversation. Running the real interview is now the single highest-value next action.
