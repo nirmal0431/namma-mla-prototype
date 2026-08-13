@@ -31,18 +31,28 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
     };
   }, [issues]);
 
+  // Partition the filtered list: the active workload leads, resolved/closed are
+  // demoted into a muted section below so the done pile never competes with the
+  // work that needs a status change. Order within each is preserved (the query
+  // already sorts urgent-first, oldest-first).
+  const isOpen = (s: string) => s !== "resolved" && s !== "closed_no_action";
+  const activeIssues = filtered.filter((i) => isOpen(i.status));
+  const doneIssues = filtered.filter((i) => !isOpen(i.status));
+
   return (
     <div>
-      <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Stat label="Open" value={stats.open} ink="text-teal-dark" />
-        <Stat
+      {/* Compact counter strip. Open + Urgent are headline totals; Received and
+          In progress double as one-click filters (click again to clear). */}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <StatChip label="Open" value={stats.open} ink="text-teal-dark" />
+        <StatChip
           label="Received"
           value={stats.received}
           ink="text-[var(--status-received)]"
           active={status === "received"}
           onClick={() => setStatus((s) => (s === "received" ? "all" : "received"))}
         />
-        <Stat
+        <StatChip
           label="In progress"
           value={stats.progress}
           ink="text-[var(--status-progress)]"
@@ -51,7 +61,7 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
             setStatus((s) => (s === "in_progress" ? "all" : "in_progress"))
           }
         />
-        <Stat
+        <StatChip
           label="Urgent"
           value={stats.urgent}
           ink="text-gold-dark"
@@ -59,25 +69,31 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
         />
       </div>
 
-      <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <FilterGroup
-          label="Status"
-          value={status}
-          onChange={setStatus}
-          options={[
-            { key: "all", label: "All" },
-            ...STATUSES.map((s) => ({ key: s, label: statusLabel(s).en })),
-          ]}
-        />
-        <FilterGroup
-          label="Category"
-          value={category}
-          onChange={setCategory}
-          options={[
-            { key: "all", label: "All" },
-            ...CATEGORIES.map((c) => ({ key: c.key, label: categoryLabel(c.key).en })),
-          ]}
-        />
+      {/* One merged filter row: status pills, a divider, then category pills. */}
+      <div className="mb-4 flex flex-wrap items-center gap-1.5">
+        {[
+          { key: "all", label: "All" },
+          ...STATUSES.map((s) => ({ key: s, label: statusLabel(s).en })),
+        ].map((o) => (
+          <FilterPill
+            key={o.key}
+            label={o.label}
+            active={status === o.key}
+            onClick={() => setStatus(o.key)}
+          />
+        ))}
+        <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+        {[
+          { key: "all", label: "All" },
+          ...CATEGORIES.map((c) => ({ key: c.key, label: categoryLabel(c.key).en })),
+        ].map((o) => (
+          <FilterPill
+            key={o.key}
+            label={o.label}
+            active={category === o.key}
+            onClick={() => setCategory(o.key)}
+          />
+        ))}
       </div>
 
       {filtered.length === 0 ? (
@@ -85,17 +101,35 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
           No issues match these filters.
         </p>
       ) : (
-        <ul className="flex flex-col gap-2">
-          {filtered.map((issue) => (
-            <IssueCard key={issue.id} issue={issue} />
-          ))}
-        </ul>
+        <>
+          {activeIssues.length > 0 && (
+            <ul className="flex flex-col gap-2.5">
+              {activeIssues.map((issue) => (
+                <IssueCard key={issue.id} issue={issue} />
+              ))}
+            </ul>
+          )}
+          {doneIssues.length > 0 && (
+            <>
+              <p className="mb-2 mt-6 text-xs font-medium uppercase tracking-wide text-muted">
+                Resolved &amp; closed · {doneIssues.length}
+              </p>
+              <ul className="flex flex-col gap-2.5">
+                {doneIssues.map((issue) => (
+                  <IssueCard key={issue.id} issue={issue} />
+                ))}
+              </ul>
+            </>
+          )}
+        </>
       )}
     </div>
   );
 }
 
-function Stat({
+// Compact inline counter: number then label on one line. Received / In progress
+// are buttons that toggle the status filter; Open / Urgent are static totals.
+function StatChip({
   label,
   value,
   ink,
@@ -111,7 +145,7 @@ function Stat({
   onClick?: () => void;
 }) {
   const base =
-    "flex flex-col gap-0.5 rounded-xl border bg-surface px-3.5 py-3 text-left transition-colors";
+    "inline-flex items-baseline gap-1.5 rounded-lg border bg-background px-3 py-1.5 text-left transition-colors";
   const ring = active
     ? "border-teal ring-1 ring-teal"
     : emphasise
@@ -122,7 +156,7 @@ function Stat({
     : "";
   const body = (
     <>
-      <span className={"text-2xl font-semibold tabular-nums leading-none " + ink}>
+      <span className={"text-base font-semibold tabular-nums leading-none " + ink}>
         {value}
       </span>
       <span className="text-xs font-medium text-muted">{label}</span>
@@ -144,39 +178,28 @@ function Stat({
   );
 }
 
-function FilterGroup({
+// A single filter pill, used for both status and category in the merged row.
+function FilterPill({
   label,
-  value,
-  onChange,
-  options,
+  active,
+  onClick,
 }: {
   label: string;
-  value: string;
-  onChange: (v: string) => void;
-  options: { key: string; label: string }[];
+  active: boolean;
+  onClick: () => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <span className="text-xs font-medium uppercase tracking-wide text-muted">
-        {label}
-      </span>
-      <div className="flex flex-wrap gap-1">
-        {options.map((o) => (
-          <button
-            key={o.key}
-            onClick={() => onChange(o.key)}
-            aria-pressed={value === o.key}
-            className={
-              "min-h-[32px] cursor-pointer rounded-full border px-3 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal " +
-              (value === o.key
-                ? "border-teal bg-teal text-white"
-                : "border-border bg-surface text-muted hover:bg-teal-tint")
-            }
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
-    </div>
+    <button
+      onClick={onClick}
+      aria-pressed={active}
+      className={
+        "min-h-[32px] cursor-pointer rounded-full border px-3 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal " +
+        (active
+          ? "border-teal bg-teal text-white"
+          : "border-border bg-surface text-muted hover:bg-teal-tint")
+      }
+    >
+      {label}
+    </button>
   );
 }
