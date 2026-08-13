@@ -93,6 +93,29 @@ export const tickets = pgTable(
   ],
 );
 
+// --- TicketAttachment ----------------------------------------------------
+// Photos a citizen sends with (or after) a report. One-to-many: a ticket can
+// carry the original photo plus follow-up photos. Kept in its own table (not a
+// column on tickets) so it stays append-only, mirroring the "media is the
+// record, never deleted" rule. `storageUrl` is a Supabase Storage public URL
+// when live, or a stub:///meta:// placeholder offline / pre-Storage (only
+// http(s) URLs render in the dashboard).
+export const ticketAttachments = pgTable(
+  "ticket_attachments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => tickets.id),
+    kind: text("kind").notNull().default("image"), // image (audio stays on tickets.audio_url)
+    storageUrl: text("storage_url").notNull(),
+    mimeType: text("mime_type"),
+    caption: text("caption"), // citizen's photo caption, if any
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ticket_attachments_ticket_idx").on(t.ticketId)],
+);
+
 // --- StatusEvent ---------------------------------------------------------
 // Append-only log of every Issue status change. Needed to compute
 // time-to-first-response; you cannot reconstruct history from a mutable field.

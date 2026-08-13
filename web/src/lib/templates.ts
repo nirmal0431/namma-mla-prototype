@@ -17,7 +17,14 @@ export type TemplateKey =
   | "status_not_found" // that ID was not recognised
   | "demo_notice" // Phase 5: this is a demo number; real grievances -> 1100
   | "emergency_notice" // Phase 5: life-safety language -> emergency services
-  | "non_grievance"; // Phase 5: greeting/thanks/spam, one reply, no ticket
+  | "non_grievance" // Phase 5: greeting/thanks/spam, one reply, no ticket
+  // Phase 7: staff one-tap canned replies. FIXED strings, one tap, no free
+  // typing — keeps the "no LLM/free text to a citizen" rule and never makes a
+  // promise. Staff send these from the dashboard; each is logged like any other
+  // outbound so there's a full record of what was said.
+  | "reply_need_location"
+  | "reply_forwarded_dept"
+  | "reply_acknowledged";
 
 // First-contact greeting. Explains this is the office's grievance line and that
 // they can send a voice note in Tamil. (What the number does — not a menu.)
@@ -144,4 +151,44 @@ export function nonGrievanceReply(): string {
     "வணக்கம்! புகார் பதிவு செய்ய, உங்கள் பிரச்சினையை தமிழில் குரல் பதிவாகவோ எழுத்தாகவோ அனுப்பவும்.",
     "நிலையை அறிய உங்கள் புகார் எண்ணை (TN-####) அனுப்பவும்.",
   ].join("\n");
+}
+
+// --- Phase 7: staff canned replies --------------------------------------
+// One-tap fixed messages staff can send back to a citizen from the dashboard.
+// Each references the ticket ID so the citizen knows which complaint it's about.
+// They deliberately never promise a fix or a date — fixed office language only.
+export type CannedReplyKey =
+  | "reply_need_location"
+  | "reply_forwarded_dept"
+  | "reply_acknowledged";
+
+// English glosses for the staff-facing buttons (never sent). Kept next to the
+// bodies so a new canned reply is one edit. Order = button order.
+export const CANNED_REPLIES: ReadonlyArray<{ key: CannedReplyKey; label: string }> = [
+  { key: "reply_acknowledged", label: "Acknowledge" },
+  { key: "reply_need_location", label: "Ask for location" },
+  { key: "reply_forwarded_dept", label: "Forwarded to dept." },
+];
+
+const CANNED_BODY: Record<CannedReplyKey, (referenceCode: string) => string> = {
+  // "We've received your request and are looking into it." (no promise of a fix)
+  reply_acknowledged: (ref) =>
+    [`உங்கள் புகார் ${ref}`, `இது பெறப்பட்டது; நாங்கள் பரிசீலித்து வருகிறோம்.`].join("\n"),
+  // "Please send a voice note with the exact location." (unblocks a vague report)
+  reply_need_location: (ref) =>
+    [
+      `உங்கள் புகார் ${ref}`,
+      `சரியான இடத்தை தெரிவிக்க, தயவுசெய்து ஒரு குரல் பதிவு அனுப்பவும்.`,
+    ].join("\n"),
+  // "Your request has been forwarded to the concerned department."
+  reply_forwarded_dept: (ref) =>
+    [`உங்கள் புகார் ${ref}`, `சம்பந்தப்பட்ட துறைக்கு அனுப்பப்பட்டது.`].join("\n"),
+};
+
+export function isCannedReplyKey(key: string): key is CannedReplyKey {
+  return key in CANNED_BODY;
+}
+
+export function cannedReply(key: CannedReplyKey, referenceCode: string): string {
+  return CANNED_BODY[key](referenceCode);
 }

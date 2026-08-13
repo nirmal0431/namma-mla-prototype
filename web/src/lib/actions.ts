@@ -9,9 +9,11 @@
 import { revalidatePath } from "next/cache";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { issues, tickets, statusEvents } from "@/db/schema";
+import { issues, tickets, statusEvents, citizens } from "@/db/schema";
 import { isAuthed, signOut } from "@/lib/auth";
 import { applyIssueStatus } from "@/lib/status";
+import { sendText } from "@/lib/whatsapp/client";
+import { cannedReply, isCannedReplyKey } from "@/lib/templates";
 
 async function requireAuth() {
   if (!(await isAuthed())) throw new Error("Not authorised");
@@ -169,6 +171,40 @@ export async function correctTranscript(
     .where(eq(tickets.id, ticketId));
 
   revalidatePath("/");
+  return { ok: true };
+}
+
+// --- Canned reply --------------------------------------------------------
+// Send a citizen one of the fixed canned replies with a single tap. Targets a
+// specific TICKET (a specific citizen), not the Issue — an Issue can bundle many
+// citizens, and a reply is a one-to-one nudge. Renders the fixed Tamil body,
+// sends via the same client as every other message (so it's logged to
+// OutboundMessage with its template key = full record of what was said). No free
+// text ever reaches a citizen here. `deliveryStatus` surfaces a failure (e.g.
+// outside Meta's 24-hour window) in the dashboard like any other send.
+export async function sendCannedReply(
+  ticketId: string,
+  replyKey: string,
+): Promise<{ ok: boolean; error?: string }> {
+  await requireAuth();
+  if (!isCannedReplyKey(replyKey)) return { ok: false, error: "Unknown reply." };
+
+  const [row] = await db
+    .select({ referenceCode: tickets.referenceCode, phone: citizens.phoneE164 })
+    .from(tickets)
+    .innerJoin(citizens, eq(tickets.citizenId, citizens.id))
+    .where(eq(tickets.id, ticketId));
+  if (!row) return { ok: false, error: "Ticket not found." };
+
+  const res = await sendText(row.phone, cannedReply(replyKey, row.referenceCode), {
+    templateKey: replyKey,
+    ticketId,
+  });
+
+  revalidatePath("/");
+  if (!res.delivered) {
+    return { ok: false, error: "Message could not be sent (reply window may have closed)." };
+  }
   return { ok: true };
 }
 

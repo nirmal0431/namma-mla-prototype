@@ -17,7 +17,9 @@ import {
   splitTicket,
   correctTranscript,
   mergeCandidates,
+  sendCannedReply,
 } from "@/lib/actions";
+import { CANNED_REPLIES } from "@/lib/templates";
 import { CategoryIcon } from "./category-icon";
 
 // Refined status pill: a faint wash of the status hue, same-hue text, and a
@@ -267,6 +269,46 @@ function MergeControl({ issueId }: { issueId: string }) {
   );
 }
 
+// Photos a citizen sent with (or after) the report. Only real http(s) URLs
+// render as thumbnails; stub://, meta://, and seed:// are placeholders (no file
+// yet, same as the audio placeholder) shown as a muted count. Thumbnails open
+// the full image in a new tab. Plain <img> is intentional — these are
+// arbitrary Supabase Storage URLs, not build-time assets.
+function PhotoStrip({ attachments }: { attachments: TicketRow["attachments"] }) {
+  const photos = attachments.filter((a) => a.kind === "image");
+  if (photos.length === 0) return null;
+
+  const viewable = photos.filter((p) => p.storageUrl.startsWith("http"));
+  const placeholders = photos.length - viewable.length;
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      {viewable.map((p) => (
+        <a
+          key={p.id}
+          href={p.storageUrl}
+          target="_blank"
+          rel="noreferrer"
+          title={p.caption ?? "Citizen photo"}
+          className="block h-16 w-16 overflow-hidden rounded-md border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={p.storageUrl}
+            alt={p.caption ?? "Citizen photo"}
+            className="h-full w-full object-cover"
+          />
+        </a>
+      ))}
+      {placeholders > 0 && (
+        <span className="inline-flex h-16 items-center rounded-md border border-dashed border-border px-2 text-[11px] text-muted">
+          🖼 {placeholders} photo{placeholders === 1 ? "" : "s"} (placeholder — no file yet)
+        </span>
+      )}
+    </div>
+  );
+}
+
 function TicketItem({ ticket, canSplit }: { ticket: TicketRow; canSplit: boolean }) {
   const [pending, start] = useTransition();
   const [editing, setEditing] = useState(false);
@@ -358,6 +400,8 @@ function TicketItem({ ticket, canSplit }: { ticket: TicketRow; canSplit: boolean
         </p>
       )}
 
+      <PhotoStrip attachments={ticket.attachments} />
+
       <div className="mt-2 flex items-center gap-3">
         {ticket.audioUrl ? (
           audioPlayable ? (
@@ -387,6 +431,47 @@ function TicketItem({ ticket, canSplit }: { ticket: TicketRow; canSplit: boolean
           </button>
         )}
       </div>
+
+      <CannedReplies ticketId={ticket.id} />
     </li>
+  );
+}
+
+// One-tap canned replies to this ticket's citizen. Fixed Tamil messages, no
+// typing — staff pick one and it's sent + logged. A short confirmation or error
+// (e.g. Meta's 24h reply window closed) shows inline after sending.
+function CannedReplies({ ticketId }: { ticketId: string }) {
+  const [pending, start] = useTransition();
+  const [sent, setSent] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  function send(key: string, label: string) {
+    setError(null);
+    setSent(null);
+    start(async () => {
+      const res = await sendCannedReply(ticketId, key);
+      if (res.ok) setSent(label);
+      else setError(res.error ?? "Failed to send");
+    });
+  }
+
+  return (
+    <div className="mt-2 border-t border-border pt-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[11px] uppercase tracking-wide text-muted">Reply:</span>
+        {CANNED_REPLIES.map((r) => (
+          <button
+            key={r.key}
+            disabled={pending}
+            onClick={() => send(r.key, r.label)}
+            className="min-h-[32px] cursor-pointer rounded-md border border-border bg-surface px-2 py-1 text-xs text-foreground transition-colors hover:bg-teal-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
+          >
+            {r.label}
+          </button>
+        ))}
+      </div>
+      {sent && <p className="mt-1 text-[11px] text-teal-dark">Sent: {sent}</p>}
+      {error && <p className="mt-1 text-[11px] text-[var(--danger)]">{error}</p>}
+    </div>
   );
 }

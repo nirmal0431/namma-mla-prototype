@@ -6,10 +6,13 @@
 
 import { asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { issues, tickets, citizens } from "@/db/schema";
+import { issues, tickets, citizens, ticketAttachments } from "@/db/schema";
+
+export type AttachmentRow = typeof ticketAttachments.$inferSelect;
 
 export type TicketRow = typeof tickets.$inferSelect & {
   phoneE164: string | null;
+  attachments: AttachmentRow[];
 };
 
 export type IssueWithTickets = typeof issues.$inferSelect & {
@@ -32,11 +35,31 @@ export async function listIssues(): Promise<IssueWithTickets[]> {
     .where(inArray(tickets.issueId, issueIds))
     .orderBy(asc(tickets.createdAt));
 
+  // Photos, grouped by ticket. Oldest-first so the original photo leads.
+  const ticketIds = ticketRows.map((r) => r.ticket.id);
+  const attachmentsByTicket = new Map<string, AttachmentRow[]>();
+  if (ticketIds.length > 0) {
+    const attachmentRows = await db
+      .select()
+      .from(ticketAttachments)
+      .where(inArray(ticketAttachments.ticketId, ticketIds))
+      .orderBy(asc(ticketAttachments.createdAt));
+    for (const a of attachmentRows) {
+      const list = attachmentsByTicket.get(a.ticketId) ?? [];
+      list.push(a);
+      attachmentsByTicket.set(a.ticketId, list);
+    }
+  }
+
   const byIssue = new Map<string, TicketRow[]>();
   for (const row of ticketRows) {
     if (!row.ticket.issueId) continue;
     const list = byIssue.get(row.ticket.issueId) ?? [];
-    list.push({ ...row.ticket, phoneE164: row.phoneE164 });
+    list.push({
+      ...row.ticket,
+      phoneE164: row.phoneE164,
+      attachments: attachmentsByTicket.get(row.ticket.id) ?? [],
+    });
     byIssue.set(row.ticket.issueId, list);
   }
 

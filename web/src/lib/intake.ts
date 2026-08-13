@@ -16,13 +16,13 @@
 
 import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { citizens, issues, tickets, statusEvents } from "@/db/schema";
+import { citizens, issues, tickets, statusEvents, ticketAttachments } from "@/db/schema";
 import { nextReferenceCode, parseReferenceCode } from "@/lib/reference-code";
 import { categorize } from "@/lib/categorize";
 import { dedupTicket } from "@/lib/dedup";
 import { classifyInbound, isEmergency } from "@/lib/safety";
 import { transcribe } from "@/lib/asr/sarvam";
-import { fetchAndStoreAudio } from "@/lib/whatsapp/media";
+import { fetchAndStoreAudio, fetchAndStoreMedia } from "@/lib/whatsapp/media";
 import { sendText } from "@/lib/whatsapp/client";
 import * as t from "@/lib/templates";
 import type { TemplateKey } from "@/lib/templates";
@@ -69,9 +69,10 @@ export async function handleInbound(msg: NormalizedInbound): Promise<IntakeOutco
 
   // EMERGENCY (text-level) runs for EVERYONE, before the demo gate — a real
   // person in danger must get emergency numbers, never the demo/1100 notice. A
-  // grievance bot must not be the only thing between someone and help. Voice
-  // emergencies are caught post-ASR (below) since we can't read audio here.
-  if (msg.kind === "text" && isEmergency(msg.text)) {
+  // grievance bot must not be the only thing between someone and help. A photo
+  // caption is text too, so it is checked here. Voice emergencies are caught
+  // post-ASR (below) since we can't read audio here.
+  if ((msg.kind === "text" || msg.kind === "image") && isEmergency(msg.text)) {
     await sendText(msg.from, t.emergencyNotice(), { templateKey: "emergency_notice" });
     return { action: "emergency" };
   }
@@ -105,8 +106,13 @@ export async function handleInbound(msg: NormalizedInbound): Promise<IntakeOutco
   // ticket instead of reopening a closed one.
   const recent = await recentOpenTicketFor(citizen.citizenId);
   if (recent) {
+    // A photo follow-up stores the image on the existing ticket; its caption (if
+    // any) is appended as a note. Text/voice follow-ups append their content.
+    if (msg.kind === "image") {
+      await storeTicketImage(recent.id, recent.referenceCode, msg);
+    }
     const note = await contentText(msg);
-    await attachNote(recent.id, note);
+    if (note) await attachNote(recent.id, note);
     await sendText(msg.from, t.followUpAttached(recent.referenceCode), {
       templateKey: "follow_up_attached",
       ticketId: recent.id,
@@ -198,10 +204,40 @@ async function recentOpenTicketFor(citizenId: string) {
 
 async function contentText(msg: NormalizedInbound): Promise<string> {
   if (msg.kind === "text") return msg.text ?? "";
+  // Photo follow-up: the note is just the caption (the image itself is stored
+  // as an attachment). We never OCR or describe the photo.
+  if (msg.kind === "image") return msg.text ?? "";
   // Voice follow-up: transcribe so the note carries what they said.
   const audio = await fetchAndStoreAudio(msg.media!.id, "followup");
   const tr = await transcribe(audio, msg.simulated);
   return tr.transcript;
+}
+
+// Download a photo and record it as an attachment on the ticket. Live: uploaded
+// to Supabase Storage. Offline / pre-Storage: a placeholder URL is stored so the
+// row exists and the dashboard shows the attachment (it renders only when the
+// URL is http(s)). Media is the record — the row is never deleted.
+async function storeTicketImage(
+  ticketId: string,
+  referenceCode: string,
+  msg: NormalizedInbound,
+): Promise<void> {
+  // Best-effort: a photo is worth less than the ticket. If the live Meta
+  // download throws (5xx/timeout), we must NOT abort intake — the citizen
+  // already has their ID and confirmation, and dedup still needs to run. Losing
+  // one photo is acceptable; losing the ticket outcome is not.
+  try {
+    const stored = await fetchAndStoreMedia(msg.media!.id, "image", referenceCode);
+    await db.insert(ticketAttachments).values({
+      ticketId,
+      kind: "image",
+      storageUrl: stored.url,
+      mimeType: stored.mimeType ?? msg.media!.mimeType ?? null,
+      caption: msg.text ?? null,
+    });
+  } catch (err) {
+    console.error(`[intake] photo attach failed for ${referenceCode}:`, err);
+  }
 }
 
 async function attachNote(ticketId: string, note: string) {
@@ -215,8 +251,19 @@ async function attachNote(ticketId: string, note: string) {
 
 async function createGrievance(citizenId: string, msg: NormalizedInbound): Promise<IntakeOutcome> {
   const referenceCode = await nextReferenceCode();
-  const initialText = msg.kind === "text" ? (msg.text ?? "") : "";
+  // For text and a captioned photo, the caption/body is the grievance text and
+  // drives categorisation. A voice note has no text yet (set post-ASR).
+  const initialText = msg.kind === "voice" ? "" : (msg.text ?? "");
   const cat = categorize(initialText); // updated post-ASR for voice
+
+  // A bare photo (no caption) can't be keyword-categorised, so it lands as an
+  // "Other" needs-review ticket — staff open the photo to triage it. A captioned
+  // photo behaves like text. Voice is needs-review until ASR clears it.
+  const bareImage = msg.kind === "image" && !initialText.trim();
+  const needsReview = msg.kind === "voice" || bareImage;
+
+  const summaryFallback =
+    msg.kind === "image" ? `Photo report ${referenceCode}` : `Voice report ${referenceCode}`;
 
   // Create Issue + Ticket + first StatusEvent atomically.
   const ticketId = await db.transaction(async (tx) => {
@@ -225,7 +272,7 @@ async function createGrievance(citizenId: string, msg: NormalizedInbound): Promi
       .values({
         category: cat.category,
         ward: msg.ward ?? null,
-        summary: initialText.slice(0, 120) || `Voice report ${referenceCode}`,
+        summary: initialText.slice(0, 120) || summaryFallback,
         reportCount: 1,
         urgency: cat.urgency,
         status: "received",
@@ -238,13 +285,13 @@ async function createGrievance(citizenId: string, msg: NormalizedInbound): Promi
         referenceCode,
         citizenId,
         issueId: issue.id,
-        rawText: msg.kind === "text" ? msg.text : null,
+        rawText: initialText || null,
         category: cat.category,
         categorySource: "auto",
         urgency: cat.urgency,
         status: "received",
         ward: msg.ward ?? null,
-        needsReview: msg.kind === "voice", // pending ASR; cleared if confident
+        needsReview, // pending ASR (voice) or staff photo triage (bare image)
       })
       .returning();
 
@@ -264,22 +311,27 @@ async function createGrievance(citizenId: string, msg: NormalizedInbound): Promi
     ticketId,
   });
 
-  // Text is done: category is known now, so run dedup immediately. Voice defers
-  // dedup until after ASR, when its category is actually known.
-  if (msg.kind === "text") {
-    const dedup = await dedupTicket(ticketId);
-    return {
-      action: "created",
-      referenceCode,
-      category: cat.category,
-      urgency: cat.urgency,
-      needsReview: false,
-      truncated: false,
-      folded: dedup.folded,
-    };
+  // Voice defers dedup until after ASR, when its category is actually known.
+  if (msg.kind === "voice") {
+    return transcribeVoiceTicket(ticketId, referenceCode, msg);
   }
 
-  return transcribeVoiceTicket(ticketId, referenceCode, msg);
+  // Photo: store the image, then dedup (category is known now).
+  if (msg.kind === "image") {
+    await storeTicketImage(ticketId, referenceCode, msg);
+  }
+
+  // Text / captioned photo: category is settled, run dedup immediately.
+  const dedup = await dedupTicket(ticketId);
+  return {
+    action: "created",
+    referenceCode,
+    category: cat.category,
+    urgency: cat.urgency,
+    needsReview,
+    truncated: false,
+    folded: dedup.folded,
+  };
 }
 
 async function transcribeVoiceTicket(
