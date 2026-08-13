@@ -18,12 +18,16 @@ import {
   correctTranscript,
   mergeCandidates,
 } from "@/lib/actions";
+import { CategoryIcon } from "./category-icon";
 
-const TONE_BG: Record<string, string> = {
-  received: "bg-[var(--status-received)]",
-  progress: "bg-[var(--status-progress)]",
-  resolved: "bg-[var(--status-resolved)]",
-  closed: "bg-[var(--status-closed)]",
+// Refined status pill: a faint wash of the status hue, same-hue text, and a
+// leading dot — more legible than a solid block and it keeps "Received" from
+// reading as dead grey. Colours come from the --status-* tokens in globals.css.
+const TONE: Record<string, { tint: string; ink: string }> = {
+  received: { tint: "bg-[var(--status-received-tint)]", ink: "text-[var(--status-received)]" },
+  progress: { tint: "bg-[var(--status-progress-tint)]", ink: "text-[var(--status-progress)]" },
+  resolved: { tint: "bg-[var(--status-resolved-tint)]", ink: "text-[var(--status-resolved)]" },
+  closed: { tint: "bg-[var(--status-closed-tint)]", ink: "text-[var(--status-closed)]" },
 };
 
 export function IssueCard({ issue }: { issue: IssueWithTickets }) {
@@ -34,7 +38,14 @@ export function IssueCard({ issue }: { issue: IssueWithTickets }) {
   const age = ageInDays(issue.createdAt);
 
   return (
-    <li className="overflow-hidden rounded-xl border border-border bg-surface">
+    <li
+      className={
+        "overflow-hidden rounded-xl border bg-surface " +
+        (issue.urgency === "urgent"
+          ? "border-border border-l-[3px] border-l-gold-dark"
+          : "border-border")
+      }
+    >
       <button
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
@@ -44,11 +55,16 @@ export function IssueCard({ issue }: { issue: IssueWithTickets }) {
         className="flex w-full cursor-pointer flex-col gap-2 px-4 py-3 text-left transition-colors hover:bg-teal-tint/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal"
       >
         <div className="flex w-full items-start gap-3">
-          {issue.urgency === "urgent" ? (
-            <span className="mt-1 inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-gold" aria-hidden />
-          ) : (
-            <span className="mt-1 inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-border" aria-hidden />
-          )}
+          <span
+            className={
+              "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md " +
+              (issue.urgency === "urgent"
+                ? "bg-gold-tint text-gold-dark"
+                : "bg-background text-muted")
+            }
+          >
+            <CategoryIcon category={issue.category ?? "other"} />
+          </span>
 
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -97,13 +113,17 @@ export function IssueCard({ issue }: { issue: IssueWithTickets }) {
 }
 
 function StatusPill({ tone, label }: { tone: string; label: string }) {
+  const t = TONE[tone] ?? TONE.received;
   return (
     <span
       className={
-        "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium text-white " +
-        (TONE_BG[tone] ?? TONE_BG.received)
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium " +
+        t.tint +
+        " " +
+        t.ink
       }
     >
+      <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden />
       {label}
     </span>
   );
@@ -278,7 +298,7 @@ function TicketItem({ ticket, canSplit }: { ticket: TicketRow; canSplit: boolean
       }
     >
       <div className="flex items-center gap-2">
-        <span className="font-mono text-xs font-medium text-foreground">
+        <span className="shrink-0 whitespace-nowrap font-mono text-xs font-medium text-foreground">
           {ticket.referenceCode}
         </span>
         {ticket.needsReview && (

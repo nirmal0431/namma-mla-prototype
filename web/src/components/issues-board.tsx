@@ -19,8 +19,48 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
     [issues, status, category],
   );
 
+  const stats = useMemo(() => {
+    const isOpen = (s: string) => s !== "resolved" && s !== "closed_no_action";
+    return {
+      open: issues.filter((i) => isOpen(i.status)).length,
+      urgent: issues.filter((i) => isOpen(i.status) && i.urgency === "urgent").length,
+      progress: issues.filter((i) => i.status === "in_progress").length,
+      resolved: issues.filter((i) => i.status === "resolved").length,
+    };
+  }, [issues]);
+
   return (
     <div>
+      <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Stat
+          label="Open"
+          value={stats.open}
+          ink="text-teal-dark"
+          active={status === "all"}
+          onClick={() => setStatus("all")}
+        />
+        <Stat
+          label="Urgent"
+          value={stats.urgent}
+          ink="text-gold-dark"
+          emphasise={stats.urgent > 0}
+        />
+        <Stat
+          label="In progress"
+          value={stats.progress}
+          ink="text-[var(--status-progress)]"
+          active={status === "in_progress"}
+          onClick={() => setStatus("in_progress")}
+        />
+        <Stat
+          label="Resolved"
+          value={stats.resolved}
+          ink="text-[var(--status-resolved)]"
+          active={status === "resolved"}
+          onClick={() => setStatus("resolved")}
+        />
+      </div>
+
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
         <FilterGroup
           label="Status"
@@ -54,6 +94,55 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
         </ul>
       )}
     </div>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  ink,
+  active,
+  emphasise,
+  onClick,
+}: {
+  label: string;
+  value: number;
+  ink: string;
+  active?: boolean;
+  emphasise?: boolean;
+  onClick?: () => void;
+}) {
+  const base =
+    "flex flex-col gap-0.5 rounded-xl border bg-surface px-3.5 py-3 text-left transition-colors";
+  const ring = active
+    ? "border-teal ring-1 ring-teal"
+    : emphasise
+      ? "border-gold-dark/40"
+      : "border-border";
+  const interactive = onClick
+    ? "cursor-pointer hover:border-teal/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
+    : "";
+  const body = (
+    <>
+      <span className={"text-2xl font-semibold tabular-nums leading-none " + ink}>
+        {value}
+      </span>
+      <span className="text-xs font-medium text-muted">{label}</span>
+    </>
+  );
+
+  if (!onClick) {
+    return <div className={`${base} ${ring}`}>{body}</div>;
+  }
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`${base} ${ring} ${interactive}`}
+    >
+      {body}
+    </button>
   );
 }
 

@@ -20,11 +20,17 @@
   --gold-tint: #f8efd8;
 
   /* status hues */
-  --status-received: #64748b;
+  --status-received: #475569; /* darkened from #64748b so text on tint clears 4.5:1 */
   --status-progress: #0f766e;
   --status-resolved: #15803d;
   --status-closed: #78716c;
   --danger: #b42318;
+
+  /* soft tints for status pills (dot + same-hue text on a faint wash of the hue) */
+  --status-received-tint: color-mix(in srgb, var(--status-received) 12%, white);
+  --status-progress-tint: color-mix(in srgb, var(--status-progress) 12%, white);
+  --status-resolved-tint: color-mix(in srgb, var(--status-resolved) 12%, white);
+  --status-closed-tint: color-mix(in srgb, var(--status-closed) 12%, white);
 }
 
 @theme inline {
