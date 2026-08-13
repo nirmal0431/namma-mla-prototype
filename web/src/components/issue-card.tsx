@@ -55,14 +55,7 @@ export function IssueCard({ issue }: { issue: IssueWithTickets }) {
         className="flex w-full cursor-pointer flex-col gap-2 px-4 py-3 text-left transition-colors hover:bg-teal-tint/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal"
       >
         <div className="flex w-full items-start gap-3">
-          <span
-            className={
-              "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md " +
-              (issue.urgency === "urgent"
-                ? "bg-gold-tint text-gold-dark"
-                : "bg-background text-muted")
-            }
-          >
+          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-background text-muted">
             <CategoryIcon category={issue.category ?? "other"} />
           </span>
 
