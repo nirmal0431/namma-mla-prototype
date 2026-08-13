@@ -42,12 +42,10 @@ export default async function DashboardPage() {
           </div>
           <div className="flex items-center gap-4">
             <div className="text-right">
-              <p className="text-sm font-semibold text-foreground">
-                {open.length} open
+              <p className="text-sm font-semibold tabular-nums text-foreground">
+                {oldestOpenAge}d
               </p>
-              <p className="text-xs text-muted">
-                oldest {oldestOpenAge}d
-              </p>
+              <p className="text-xs text-muted">oldest open</p>
             </div>
             <form action={logoutAction}>
               <button

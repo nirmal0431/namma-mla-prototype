@@ -19,31 +19,28 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
     [issues, status, category],
   );
 
+  // The strip is the open workload. Received + In progress partition Open, so
+  // the numbers reconcile; Urgent is a cross-cutting flag over that same set.
   const stats = useMemo(() => {
     const isOpen = (s: string) => s !== "resolved" && s !== "closed_no_action";
     return {
       open: issues.filter((i) => isOpen(i.status)).length,
-      urgent: issues.filter((i) => isOpen(i.status) && i.urgency === "urgent").length,
+      received: issues.filter((i) => i.status === "received").length,
       progress: issues.filter((i) => i.status === "in_progress").length,
-      resolved: issues.filter((i) => i.status === "resolved").length,
+      urgent: issues.filter((i) => isOpen(i.status) && i.urgency === "urgent").length,
     };
   }, [issues]);
 
   return (
     <div>
       <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Stat label="Open" value={stats.open} ink="text-teal-dark" />
         <Stat
-          label="Open"
-          value={stats.open}
-          ink="text-teal-dark"
-          active={status === "all"}
-          onClick={() => setStatus("all")}
-        />
-        <Stat
-          label="Urgent"
-          value={stats.urgent}
-          ink="text-gold-dark"
-          emphasise={stats.urgent > 0}
+          label="Received"
+          value={stats.received}
+          ink="text-[var(--status-received)]"
+          active={status === "received"}
+          onClick={() => setStatus("received")}
         />
         <Stat
           label="In progress"
@@ -53,11 +50,10 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
           onClick={() => setStatus("in_progress")}
         />
         <Stat
-          label="Resolved"
-          value={stats.resolved}
-          ink="text-[var(--status-resolved)]"
-          active={status === "resolved"}
-          onClick={() => setStatus("resolved")}
+          label="Urgent"
+          value={stats.urgent}
+          ink="text-gold-dark"
+          emphasise={stats.urgent > 0}
         />
       </div>
 
