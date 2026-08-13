@@ -76,7 +76,9 @@ export function IssueCard({ issue }: { issue: IssueWithTickets }) {
                 </span>
               )}
             </div>
-            <p className="mt-0.5 line-clamp-1 text-xs text-muted">{issue.summary}</p>
+            <p className="mt-0.5 line-clamp-2 text-xs text-muted sm:line-clamp-1">
+              {issue.summary}
+            </p>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">

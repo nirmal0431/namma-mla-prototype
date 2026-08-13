@@ -40,14 +40,16 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
           value={stats.received}
           ink="text-[var(--status-received)]"
           active={status === "received"}
-          onClick={() => setStatus("received")}
+          onClick={() => setStatus((s) => (s === "received" ? "all" : "received"))}
         />
         <Stat
           label="In progress"
           value={stats.progress}
           ink="text-[var(--status-progress)]"
           active={status === "in_progress"}
-          onClick={() => setStatus("in_progress")}
+          onClick={() =>
+            setStatus((s) => (s === "in_progress" ? "all" : "in_progress"))
+          }
         />
         <Stat
           label="Urgent"

@@ -34,7 +34,7 @@ export default async function DashboardPage() {
               <span className="inline-block h-3 w-3 rounded-full bg-gold" />
             </div>
             <div>
-              <h1 className="text-sm font-semibold leading-tight text-foreground">
+              <h1 className="text-base font-semibold leading-tight text-foreground">
                 Office dashboard
               </h1>
               <p className="text-xs text-muted">அலுவலக டாஷ்போர்டு</p>
@@ -60,7 +60,7 @@ export default async function DashboardPage() {
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5">
-        <p className="mb-4 rounded-lg bg-gold-tint px-3 py-2 text-[13px] text-gold-dark">
+        <p className="mb-4 rounded-lg border border-gold-dark/20 bg-gold-tint/50 px-3 py-1.5 text-xs text-gold-dark">
           Demo system · seeded data only · nothing here is a real citizen report.
         </p>
         <IssuesBoard issues={issues} />
