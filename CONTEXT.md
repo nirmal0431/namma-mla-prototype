@@ -2,7 +2,7 @@
 
 > Read this before touching anything. It exists so a fresh session doesn't re-litigate settled decisions or drift from the point of the product.
 
-**Last updated:** 13 August 2026 (Phases 1–6 shipped on main; **Path B LIVE & FULLY WORKING END-TO-END — real WhatsApp → dashboard ticket → Tamil reply back to citizen. The outbound 401 is FIXED (permanent System User token, expiry Never, now in Railway `WHATSAPP_ACCESS_TOKEN`).**)
+**Last updated:** 13 August 2026 (Phases 1–6 shipped on main; **Path B LIVE & FULLY WORKING END-TO-END — real WhatsApp → dashboard ticket → Tamil reply back to citizen. The outbound 401 is FIXED (permanent System User token, expiry Never, now in Railway `WHATSAPP_ACCESS_TOKEN`). Dashboard got a production-grade UI uplift — all live in prod.**)
 **Owner:** Nirmal Raj — Tamil Nadu, works in real estate + freelance digital marketing; runs a political consulting brand, Think Politically.
 **Repo:** github.com/nirmal0431/namma-mla-prototype (private). App code in `web/`. Build roadmap in `Namma-MLA-Roadmap.md`.
 **Builder skill level:** not a professional developer. Builds with AI assistance (Claude Code, Codex). Prefers direct, concise, structured answers. Assume unfamiliarity with backend infrastructure conventions — explain non-obvious ops decisions, don't assume DevOps fluency.
@@ -53,7 +53,17 @@ Anything that assumes a live deployment (real auth, DPDP consent flow, multi-use
 
 **How to diagnose outbound quickly without Railway's flaky UI:** the deployed app uses the same Supabase DB whose `DATABASE_URL` is in `web/.env.local`. A throwaway `tsx` script in `web/scripts/` (import `./env`, `@/db`) can read `outbound_messages` (`deliveryStatus`, `errorCode`) and `tickets` — delete it after (keep `scripts/` at its original 7 files).
 
+**Dashboard UI uplift (13 Aug 2026) — shipped to main + live in prod.** Took the office dashboard from a flat list to a production-grade triage tool, entirely within the existing teal+gold token system (no new palette, no party colours). Five commits on `main` (`2042d5d`, `0b39ed5`, `080111a`, `6e1cc62`, plus the earlier TN-id wrap fix). All verified: typecheck + lint + build clean, 375px & 1280px, and confirmed live on the Railway URL. Changes:
+  1. **Overview stat strip** (`issues-board.tsx`): Open / Received / In progress / Urgent tiles. Received + In progress **partition** Open (numbers reconcile: 9+4=13); Urgent is a cross-cutting flag; Open is a non-clickable headline total. Received/In progress tiles double as one-click filters synced with the pill row.
+  2. **Header de-duplicated** (`page.tsx`): no longer repeats the open count; shows only "{n}d / oldest open" (the one metric the strip lacks).
+  3. **Triage hierarchy** (`issue-card.tsx`): urgent issues get a gold left-accent bar + URGENT pill (double-encoded, not triple — the icon tile is neutral grey like every row).
+  4. **Category icons** (new `category-icon.tsx`): monochrome 16px line-icon set, one family, `currentColor`, deliberately neutral — a scanning aid, never sent to a citizen.
+  5. **Refined status pills** (`issue-card.tsx`): tinted wash + status dot + same-hue text (new `--status-*-tint` tokens in `globals.css`; darkened `--status-received` to clear WCAG AA on tint).
+  6. **Scroll cap** (`issue-card.tsx`): a cluster with >6 constituent tickets (e.g. the 43-report water issue) caps at `max-h-96` with inner `overflow-y-auto` so the detail scrolls within itself instead of pushing the queue ~3900px down the page.
+  Open follow-up considered but NOT done: for very large clusters a right-side drawer / master-detail split beats the inline accordion; the scroll cap is the cheap fix that made the accordion good enough. Skill note: `web/AGENTS.md` warns this is a modified Next 16 build — read `node_modules/next/dist/docs/` before non-trivial framework work.
+
 Notes to carry forward:
+- **`DASHBOARD_PASSCODE` is still `changeme`** (the default placeholder) on the **published, publicly reachable** Railway app. Fine for a controlled demo, but change it to something non-obvious in Railway before showing anyone outside your control (auto-redeploys). Login: `…/login`, one passcode field, no username.
 - **Audio is still a placeholder.** Seed uses `seed://`; offline intake uses `stub://` (live pre-Storage uses `meta://`). Dashboard shows "audio (placeholder — no file yet)" for any non-http URL. Real playback needs a Supabase Storage bucket (Phase 3 live wiring).
 - **Phase 3 live-wiring TODO** (all gated on infra not yet in place): register the Meta number + webhook URL (Railway), add the Sarvam key, wire Supabase Storage for audio, and trim voice to 120s from the downloaded bytes.
 - **Sarvam confidence threshold is a guess (0.6).** Calibrate on ~30 real Tamil samples before the Phase 5 demo rehearsal.
