@@ -93,7 +93,17 @@ export function IssueCard({ issue }: { issue: IssueWithTickets }) {
               {issue.tickets.length} constituent{" "}
               {issue.tickets.length === 1 ? "ticket" : "tickets"}
             </p>
-            <ul className="flex flex-col gap-2">
+            {/* Cap tall clusters (e.g. the 43-report water issue) so the
+                detail scrolls within itself instead of pushing the rest of
+                the queue far down the page. Short lists stay unscrolled. */}
+            <ul
+              className={
+                "flex flex-col gap-2 " +
+                (issue.tickets.length > 6
+                  ? "max-h-96 overflow-y-auto pr-1"
+                  : "")
+              }
+            >
               {issue.tickets.map((t) => (
                 <TicketItem key={t.id} ticket={t} canSplit={issue.tickets.length > 1} />
               ))}
