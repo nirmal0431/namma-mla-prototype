@@ -8,7 +8,8 @@
 //
 // Verifies: voice -> ticket + ID confirmation, low-confidence -> needs_review,
 // text categorisation, unsupported media rejected, 10-min follow-up attaches,
-// >120s voice flagged truncated.
+// >120s voice flagged truncated, photo+caption -> ticket with attachment, bare
+// photo -> needs-review Other, photo follow-up attaches.
 
 import "./env";
 import { eq } from "drizzle-orm";
@@ -56,13 +57,28 @@ function text(from: string, body: string, ward?: string): NormalizedInbound {
   };
 }
 
-function image(from: string): NormalizedInbound {
+// A photo. `caption` (optional) is the grievance text; a captionless photo is a
+// "bare photo" that lands as a needs-review Other ticket. Offline, the media is
+// stored as a stub:// placeholder (no bytes needed).
+function image(from: string, caption?: string, ward?: string): NormalizedInbound {
+  return {
+    messageId: `sim-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    from,
+    timestamp: new Date(),
+    kind: "image",
+    text: caption,
+    media: { id: `sim-media-${n}`, mimeType: "image/jpeg" },
+    ward,
+  };
+}
+
+function unsupported(from: string, type: string): NormalizedInbound {
   return {
     messageId: `sim-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     from,
     timestamp: new Date(),
     kind: "unsupported",
-    unsupportedType: "image",
+    unsupportedType: type,
   };
 }
 
@@ -103,8 +119,28 @@ async function main() {
   // 3) New text, electricity keyword -> categorised electricity.
   await run("text / electricity", text(phone(), "மின்சாரம் அடிக்கடி போயிடுது"));
 
-  // 4) Unsupported media -> rejected, no ticket.
-  await run("image / unsupported", image(phone()));
+  // 4) Unsupported media (video/document/etc) -> rejected, no ticket.
+  await run("video / unsupported", unsupported(phone(), "video"));
+
+  // 4b) Photo WITH caption -> a real grievance (categorised from the caption)
+  //     plus a stored image attachment.
+  await run(
+    "image + caption / roads -> ticket with photo",
+    image(phone(), "ரோட்டுல பெரிய பள்ளம் இருக்கு", "ward_2"),
+  );
+
+  // 4c) BARE photo (no caption) -> needs-review Other ticket (staff open the
+  //     photo to triage); still gets an ID + confirmation.
+  await run("bare image / no caption -> needs-review Other", image(phone()));
+
+  // 4d) Photo follow-up: a citizen files by voice, then sends a photo within the
+  //     window -> the photo attaches to the existing ticket (no new ID).
+  const withPhoto = phone();
+  await run("photo follow-up: first (voice)", voice(withPhoto, "தெரு விளக்கு எரியலை", 0.9));
+  await run(
+    "photo follow-up: second (image within 10 min) -> attaches",
+    image(withPhoto, "இந்த விளக்குதான்"),
+  );
 
   // 5) Follow-up: same number, second message within the window -> attached.
   const repeat = phone();

@@ -69,6 +69,7 @@ interface MetaMessage {
   type: string; // text | audio | image | video | document | sticker | location | ...
   text?: { body: string };
   audio?: { id: string; mime_type: string; voice?: boolean };
+  image?: { id: string; mime_type: string; caption?: string };
 }
 
 export function parseMetaWebhook(payload: MetaWebhook): NormalizedInbound[] {
@@ -98,6 +99,15 @@ function normalizeMessage(m: MetaMessage): NormalizedInbound {
       ...base,
       kind: "voice",
       media: { id: m.audio.id, mimeType: m.audio.mime_type },
+    };
+  }
+  if (m.type === "image" && m.image) {
+    return {
+      ...base,
+      kind: "image",
+      // The caption (if any) is the grievance text and drives categorisation.
+      text: m.image.caption,
+      media: { id: m.image.id, mimeType: m.image.mime_type },
     };
   }
   return { ...base, kind: "unsupported", unsupportedType: m.type };

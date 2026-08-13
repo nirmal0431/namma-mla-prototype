@@ -2,7 +2,7 @@
 // independent of Meta's wire format. The route handler translates a Meta webhook
 // payload into this; the simulator constructs it directly.
 
-export type InboundKind = "text" | "voice" | "unsupported";
+export type InboundKind = "text" | "voice" | "image" | "unsupported";
 
 export interface NormalizedInbound {
   messageId: string; // Meta wamid, or a synthetic id in simulation
@@ -10,14 +10,14 @@ export interface NormalizedInbound {
   timestamp: Date;
   kind: InboundKind;
 
-  // text messages
+  // text messages — also carries a photo's caption for kind "image"
   text?: string;
 
-  // voice notes
+  // voice notes AND photos (kind "voice" | "image")
   media?: {
     id: string; // Meta media id (download handle)
-    mimeType: string; // e.g. "audio/ogg"
-    durationSeconds?: number; // when Meta reports it
+    mimeType: string; // e.g. "audio/ogg", "image/jpeg"
+    durationSeconds?: number; // voice only, when Meta reports it
   };
 
   // unsupported: image | video | document | sticker | location | contacts | ...
