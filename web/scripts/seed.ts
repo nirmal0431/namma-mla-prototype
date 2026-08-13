@@ -64,6 +64,59 @@ const SAMPLE_TEXT: Record<string, string[]> = {
   ],
 };
 
+// Staff-facing English summary (the loud line on each row). Kept separate from
+// the Tamil transcript: staff scan the English summary, the citizen's actual
+// words live in the ticket transcript. One realistic line per category, rotated
+// so the same category in two wards reads differently. Previously this was a
+// placeholder ("water issue in ward_1"), which looked like debug data.
+const SUMMARY_EN: Record<string, string[]> = {
+  water: [
+    "No water supply for 3 days on the whole street",
+    "Broken pipe leaking, water running to waste",
+    "Overhead tank not cleaned in months",
+    "Water released only two hours in the morning",
+  ],
+  electricity: [
+    "Street light out for a week, corner dark after 7pm",
+    "Frequent power cuts through the day",
+    "Leaning electric pole, looks dangerous",
+  ],
+  roads: [
+    "Deep pothole near the bus stop causing accidents",
+    "Road badly damaged, not laid in a long time",
+    "Untarred road turns to slush when it rains",
+  ],
+  drainage: [
+    "Drain blocked, water stagnating on the road",
+    "Sewage running onto the road, bad smell near the school",
+    "Garbage not collected for days",
+  ],
+  ration: [
+    "Ration shop not giving rice this month",
+    "Smart card not working at the PDS counter",
+  ],
+  pension: [
+    "Old age pension not credited for three months",
+    "Widow pension stopped without notice",
+  ],
+  certificates: [
+    "Patta transfer pending at the taluk office for weeks",
+    "Income certificate application not issued",
+  ],
+  other: [
+    "Bus stop relocated without any notice",
+    "No upkeep of the local park",
+  ],
+};
+
+const summaryCounter: Record<string, number> = {};
+function pickSummary(category: string): string {
+  const pool = SUMMARY_EN[category] ?? SUMMARY_EN.other;
+  const i = summaryCounter[category] ?? 0;
+  summaryCounter[category] = i + 1;
+  return pool[i % pool.length];
+}
+
 let phoneCounter = 900000000;
 function nextPhone(): string {
   phoneCounter += 1;
@@ -97,7 +150,7 @@ async function createIssueWithTickets(opts: {
   needsReviewEvery?: number; // mark every Kth ticket needs_review
 }) {
   const texts = SAMPLE_TEXT[opts.category] ?? SAMPLE_TEXT.other;
-  const summaryEn = `${opts.category} issue in ${opts.ward}`;
+  const summaryEn = pickSummary(opts.category);
 
   const [issue] = await db
     .insert(issues)
