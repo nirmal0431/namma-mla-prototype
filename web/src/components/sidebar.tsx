@@ -12,6 +12,15 @@ const SOON = [
 export function Sidebar() {
   return (
     <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-surface/60 lg:flex">
+      <SidebarContent />
+    </aside>
+  );
+}
+
+// The rail's inner content, shared by the desktop <aside> and the mobile drawer.
+export function SidebarContent() {
+  return (
+    <>
       <div className="flex items-center gap-3 px-5 py-5">
         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-tint text-teal">
           <IconMark />
@@ -59,7 +68,7 @@ export function Sidebar() {
           </p>
         </div>
       </div>
-    </aside>
+    </>
   );
 }
 

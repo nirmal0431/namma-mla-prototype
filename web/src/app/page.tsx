@@ -4,6 +4,7 @@ import { listIssues } from "@/lib/queries";
 import { ageInDays } from "@/lib/reference";
 import { IssuesBoard } from "@/components/issues-board";
 import { Sidebar } from "@/components/sidebar";
+import { MobileNav } from "@/components/mobile-nav";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export const dynamic = "force-dynamic";
@@ -33,11 +34,14 @@ export default async function DashboardPage() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 border-b border-border bg-background/85 backdrop-blur-md">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 lg:px-8">
-            <div>
-              <h1 className="font-display text-2xl font-semibold leading-none tracking-tight text-foreground">
-                Office dashboard
-              </h1>
-              <p className="mt-1 font-tamil text-sm text-muted">அலுவலக டாஷ்போர்டு</p>
+            <div className="flex items-center gap-3">
+              <MobileNav />
+              <div>
+                <h1 className="font-display text-2xl font-semibold leading-none tracking-tight text-foreground">
+                  Office dashboard
+                </h1>
+                <p className="mt-1 font-tamil text-sm text-muted">அலுவலக டாஷ்போர்டு</p>
+              </div>
             </div>
 
             <div className="flex items-center gap-3">
