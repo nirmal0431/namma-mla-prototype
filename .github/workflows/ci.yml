@@ -35,6 +35,11 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # Next 16 auto-generates global route types (LayoutProps/PageProps) that
+      # tsc needs. `next typegen` produces them without a full build (no DB).
+      - name: Generate Next route types
+        run: npx next typegen
+
       - name: Typecheck
         run: npx tsc --noEmit
 
