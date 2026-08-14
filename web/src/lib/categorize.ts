@@ -28,7 +28,9 @@ const CATEGORY_KEYWORDS: Array<{ key: CategoryKey; words: string[] }> = [
 
 // Words that signal urgency (not emergency — that is Phase 5 routing). Danger,
 // "immediately", accident-prone. Bumps urgency to urgent; staff can override.
-const URGENT_HINTS = ["ஆபத்து", "உடனடி", "விபத்து", "சாஞ்சு", "danger", "urgent", "accident"];
+// "ஆபத்" (not "ஆபத்து") so the inflected adjective "ஆபத்தான" ("dangerous …")
+// matches too, not just the noun "ஆபத்து".
+const URGENT_HINTS = ["ஆபத்", "உடனடி", "விபத்து", "சாஞ்சு", "danger", "urgent", "accident"];
 
 export function categorize(text: string | null | undefined): Categorization {
   const hay = (text ?? "").toLowerCase();

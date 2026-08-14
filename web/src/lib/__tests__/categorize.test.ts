@@ -52,12 +52,10 @@ describe("categorize — urgency", () => {
     expect(categorize("குடிநீர் வரலை").urgency).toBe("normal");
   });
 
-  // KNOWN GAP (documented, not aspirational): the matcher keys on the noun stem
-  // "ஆபத்து", so the everyday inflected adjective "ஆபத்தான" ("dangerous …") is
-  // NOT caught and scores normal. Urgency is staff-overridable so this is cheap,
-  // but it is a real recall gap the LLM classifier (or a shorter "ஆபத்" stem)
-  // should close. This test pins the CURRENT behaviour; flip it when fixed.
-  it("does NOT yet catch the inflected form 'ஆபத்தான' (known recall gap)", () => {
-    expect(categorize("ரோட்டுல ஆபத்தான பள்ளம்").urgency).toBe("normal");
+  // The urgency stem is "ஆபத்" (danger), so both the noun "ஆபத்து" and the
+  // everyday inflected adjective "ஆபத்தான" ("dangerous …") are caught. This
+  // closed a previously-documented recall gap where only the noun form matched.
+  it("catches the inflected form 'ஆபத்தான' ('dangerous …')", () => {
+    expect(categorize("ரோட்டுல ஆபத்தான பள்ளம்").urgency).toBe("urgent");
   });
 });
