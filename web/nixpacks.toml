@@ -1,0 +1,16 @@
+# Railway / Nixpacks build config.
+#
+# Override the default install command (`npm ci`) with `npm install`.
+#
+# Why: package-lock.json is generated on macOS, where npm mis-flags the nested
+# @esbuild/* platform binaries (pulled in transitively by vitest) as
+# non-optional. `npm ci` on Railway's Linux builder then tries to install the
+# AIX/ppc64 esbuild binary and hard-fails with EBADPLATFORM. `npm install`
+# re-applies the os/cpu filtering and prunes the incompatible optional binaries,
+# while the committed lockfile still pins versions so installs stay reproducible.
+#
+# This is the same fix already applied to .github/workflows/ci.yml. If the
+# lockfile is ever regenerated on Linux, `npm ci` would work again and this
+# override could be removed.
+[phases.install]
+cmds = ["npm install --no-audit --no-fund"]
