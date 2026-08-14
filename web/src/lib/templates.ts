@@ -50,9 +50,12 @@ export function confirmation(referenceCode: string): string {
   ].join("\n");
 }
 
-// Reply for images / video / documents / stickers / location.
+// Reply for video / documents / stickers / location. Photos ARE supported since
+// Phase 7 (a captioned photo is a grievance, a bare photo a needs-review ticket),
+// so the accepted list here names text, voice, AND photo — telling a citizen a
+// photo won't work would suppress a report that actually would.
 export function unsupportedMedia(): string {
-  return "மன்னிக்கவும், உரை மற்றும் குரல் பதிவு மட்டுமே ஏற்கப்படும். உங்கள் பிரச்சினையை தமிழில் பேசி அனுப்பவும்.";
+  return "மன்னிக்கவும், உரை, குரல் பதிவு மற்றும் புகைப்படம் மட்டுமே ஏற்கப்படும். உங்கள் பிரச்சினையை தமிழில் பேசி அல்லது எழுதி அனுப்பவும்.";
 }
 
 // A follow-up within the window was attached to the existing ticket. No new ID.
@@ -145,11 +148,14 @@ export function emergencyNotice(): string {
 }
 
 // Greeting / thanks / spam — one gentle Tamil nudge on how to actually file or
-// check a complaint. Sent once, then the number stays quiet for an hour.
+// check a complaint. Sent once, then the number stays quiet for an hour. The
+// status-check line says FORWARD the confirmation message, never "type your
+// TN-#### number" — same forward-not-type rule as confirmation() (a voice-first
+// user doesn't type the code back; see the status-check-forward finding).
 export function nonGrievanceReply(): string {
   return [
     "வணக்கம்! புகார் பதிவு செய்ய, உங்கள் பிரச்சினையை தமிழில் குரல் பதிவாகவோ எழுத்தாகவோ அனுப்பவும்.",
-    "நிலையை அறிய உங்கள் புகார் எண்ணை (TN-####) அனுப்பவும்.",
+    "ஏற்கனவே புகார் அளித்திருந்தால், நிலையை அறிய அந்த உறுதிப்படுத்தல் செய்தியை எங்களுக்குத் திருப்பி அனுப்புங்கள் (forward).",
   ].join("\n");
 }
 
