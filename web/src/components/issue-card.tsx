@@ -32,6 +32,29 @@ const TONE: Record<string, { tint: string; ink: string }> = {
   closed: { tint: "bg-[var(--status-closed-tint)]", ink: "text-[var(--status-closed)]" },
 };
 
+// Full-colour category tiles (a deliberate exception to teal+gold-only, used ONLY
+// on the icon tile as a scanning aid — never on severity/status, which the left
+// rail owns). Each maps to a --cat-* token; done rows drop to neutral so the
+// resolved pile recedes and the colour never competes with the severity rail.
+const CAT_HUE: Record<string, string> = {
+  water: "--cat-water",
+  electricity: "--cat-electricity",
+  roads: "--cat-roads",
+  drainage: "--cat-drainage",
+  ration: "--cat-ration",
+  pension: "--cat-pension",
+  certificates: "--cat-certificates",
+  other: "--cat-other",
+};
+function catTileStyle(category: string, done: boolean): React.CSSProperties {
+  if (done) return { backgroundColor: "var(--surface-2)", color: "var(--muted)" };
+  const hue = CAT_HUE[category] ?? CAT_HUE.other;
+  return {
+    backgroundColor: `color-mix(in srgb, var(${hue}) 18%, var(--surface))`,
+    color: `var(${hue})`,
+  };
+}
+
 export function IssueCard({ issue }: { issue: IssueWithTickets }) {
   const [open, setOpen] = useState(false);
   const cat = categoryLabel(issue.category);
@@ -51,7 +74,9 @@ export function IssueCard({ issue }: { issue: IssueWithTickets }) {
 
   // Elevated finish: each open row is its own soft-shadow card; done rows drop
   // the shadow and sit on the muted background so they recede.
-  const shell = done ? "bg-background" : "bg-surface shadow-sm";
+  const shell = done
+    ? "bg-surface/50"
+    : "bg-surface shadow-[var(--shadow-card)]";
   // Inline ticket code only when the issue is a single ticket — a cluster has
   // many TN codes, so showing one would be misleading; its report badge stands
   // in instead.
@@ -59,63 +84,80 @@ export function IssueCard({ issue }: { issue: IssueWithTickets }) {
     issue.tickets.length === 1 ? issue.tickets[0]?.referenceCode ?? null : null;
 
   return (
-    <li className={"overflow-hidden rounded-2xl border border-border " + shell + " " + rail}>
+    <div
+      className={
+        "overflow-hidden rounded-2xl border border-border transition-colors " +
+        shell +
+        " " +
+        rail +
+        (open ? " ring-1 ring-teal/30" : "")
+      }
+    >
       <button
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label={`${issue.summary}. ${cat.en} in ${ward.en}, ${st.en}, ${age} days old${
           issue.urgency === "urgent" ? ", urgent" : ""
         }${singleCode ? `, ${singleCode}` : ""}. ${open ? "Collapse" : "Expand"}.`}
-        className="flex w-full cursor-pointer flex-col gap-2 px-4 py-3.5 text-left transition-colors hover:bg-teal-tint/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal"
+        className="flex w-full cursor-pointer items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-teal-tint/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal sm:px-5"
       >
-        <div className="flex w-full items-start gap-3">
-          <span
+        <span
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl [&>svg]:h-5 [&>svg]:w-5"
+          style={catTileStyle(issue.category ?? "other", done)}
+        >
+          <CategoryIcon category={issue.category ?? "other"} />
+        </span>
+
+        <div className="min-w-0 flex-1">
+          {/* Grievance sentence is the loud line — it's what staff triage by. */}
+          <p
             className={
-              "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg " +
-              (done ? "bg-background text-muted" : "bg-teal-tint text-teal-dark")
+              "line-clamp-2 text-[15px] font-semibold leading-snug sm:line-clamp-1 " +
+              (done ? "text-muted" : "text-foreground")
             }
           >
-            <CategoryIcon category={issue.category ?? "other"} />
-          </span>
-
-          <div className="min-w-0 flex-1">
-            {/* Grievance sentence is the loud line — it's what staff triage by. */}
-            <p
-              className={
-                "line-clamp-2 text-[15px] font-semibold leading-snug sm:line-clamp-1 " +
-                (done ? "text-muted" : "text-foreground")
-              }
-            >
-              {issue.summary}
-            </p>
-            {/* Category demoted to a quiet meta line with ward and badges. */}
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="text-[11px] font-medium uppercase tracking-wide text-muted">
-                {cat.en}
-              </span>
-              <span className="text-xs text-muted">· {ward.en}</span>
-              {issue.urgency === "urgent" && (
-                <span className="rounded-full bg-gold-dark px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">
-                  Urgent
-                </span>
-              )}
-              {issue.reportCount > 1 && (
-                <span className="rounded-full bg-teal-tint px-1.5 py-0.5 text-xs font-medium text-teal-dark">
-                  {issue.reportCount} reports
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2.5">
-            <StatusPill tone={st.tone} label={st.en} />
-            {singleCode && (
-              <span className="hidden font-mono text-[11px] text-muted sm:inline">
-                {singleCode}
+            {issue.summary}
+          </p>
+          {/* Category demoted to a quiet meta line with ward and badges. */}
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
+              {cat.en}
+            </span>
+            <span className="text-xs text-muted">· {ward.en}</span>
+            {issue.urgency === "urgent" && (
+              <span
+                className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[color:var(--background)]"
+                style={{ backgroundColor: "var(--gold-dark)" }}
+              >
+                Urgent
               </span>
             )}
-            <span className="w-8 text-right text-xs text-muted">{age}d</span>
+            {issue.reportCount > 1 && (
+              <span className="rounded-full bg-teal-tint px-1.5 py-0.5 text-xs font-medium text-teal">
+                {issue.reportCount} reports
+              </span>
+            )}
           </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-3">
+          <StatusPill tone={st.tone} label={st.en} />
+          {singleCode && (
+            <span className="hidden font-mono text-[11px] text-muted md:inline">
+              {singleCode}
+            </span>
+          )}
+          <span className="w-7 text-right text-xs tabular-nums text-muted">{age}d</span>
+          <span
+            className={
+              "text-muted transition-transform duration-200 " +
+              (open ? "rotate-90" : "")
+            }
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M6 3.5 10.5 8 6 12.5" />
+            </svg>
+          </span>
         </div>
       </button>
 
@@ -146,7 +188,7 @@ export function IssueCard({ issue }: { issue: IssueWithTickets }) {
           </div>
         </div>
       )}
-    </li>
+    </div>
   );
 }
 
