@@ -240,7 +240,7 @@ function StatusControls({ issue }: { issue: IssueWithTickets }) {
               className={
                 "min-h-[36px] cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50 " +
                 (active
-                  ? "bg-teal text-white"
+                  ? "bg-teal text-[color:var(--background)]"
                   : "border border-border bg-surface text-foreground hover:bg-teal-tint")
               }
             >
@@ -422,7 +422,7 @@ function TicketItem({ ticket, canSplit }: { ticket: TicketRow; canSplit: boolean
           {ticket.referenceCode}
         </span>
         {ticket.needsReview && (
-          <span className="rounded-full bg-gold-dark px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">
+          <span className="rounded-full bg-gold-dark px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[color:var(--background)]">
             Needs review
           </span>
         )}
@@ -452,7 +452,7 @@ function TicketItem({ ticket, canSplit }: { ticket: TicketRow; canSplit: boolean
             <button
               onClick={save}
               disabled={pending}
-              className="min-h-[36px] cursor-pointer rounded-md bg-teal px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-teal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
+              className="min-h-[36px] cursor-pointer rounded-md bg-teal px-3 py-1 text-xs font-medium text-[color:var(--background)] transition-colors hover:bg-teal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
             >
               Save
             </button>
