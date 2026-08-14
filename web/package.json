@@ -16,7 +16,9 @@
     "harden": "tsx scripts/harden.ts",
     "verify": "tsx scripts/verify.ts",
     "simulate": "tsx scripts/simulate-inbound.ts",
-    "demo": "tsx scripts/demo.ts"
+    "demo": "tsx scripts/demo.ts",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.2",
@@ -36,6 +38,7 @@
     "eslint-config-next": "16.3.0",
     "tailwindcss": "^4",
     "tsx": "^4.23.12",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.10"
   }
 }
