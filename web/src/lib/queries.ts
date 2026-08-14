@@ -6,7 +6,13 @@
 
 import { asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { issues, tickets, citizens, ticketAttachments } from "@/db/schema";
+import {
+  issues,
+  tickets,
+  citizens,
+  ticketAttachments,
+  statusEvents,
+} from "@/db/schema";
 
 export type AttachmentRow = typeof ticketAttachments.$inferSelect;
 
@@ -76,4 +82,118 @@ export async function listIssues(): Promise<IssueWithTickets[]> {
   };
   withTickets.sort(urgentFirstOldestFirst);
   return withTickets;
+}
+
+// --- Office intelligence (private, office-only) --------------------------
+//
+// The credit ledger + ward breakdown that power the /insights screen. Read-only
+// aggregates over data that already exists — no new capture path. Everything is
+// framed as work DONE (received, consolidated, acted on, resolved): there is
+// deliberately NO "open backlog" number here, because the point of this screen
+// is to hand the office credit for work it already did, never to expose a
+// tally of what's unresolved (see CONTEXT.md — private-by-default is a product
+// requirement, not a setting).
+
+export type WardStat = {
+  key: string; // WardKey
+  totalReports: number; // sum of report_count across the ward's issues
+  openIssues: number;
+  loudest: { category: string; summary: string; reportCount: number } | null;
+};
+
+export type OfficeIntelligence = {
+  reportsReceived: number; // every citizen report (sum of report_count)
+  issuesCount: number; // distinct real-world problems after dedup
+  duplicatesFolded: number; // reportsReceived - issuesCount
+  actedOn: number; // issues past "received"
+  resolved: number; // issues marked resolved
+  medianFirstResponseDays: number | null; // null when nothing has advanced yet
+  wards: WardStat[]; // ranked by total reports, loudest first
+  unassignedIssues: number; // issues with no ward yet (honest: ward-tagging gap)
+};
+
+function median(nums: number[]): number | null {
+  if (nums.length === 0) return null;
+  const s = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+export async function getOfficeIntelligence(): Promise<OfficeIntelligence> {
+  const issueRows = await db.select().from(issues);
+  const eventRows = await db.select().from(statusEvents);
+
+  const isOpen = (s: string) => s !== "resolved" && s !== "closed_no_action";
+
+  const reportsReceived = issueRows.reduce((n, i) => n + i.reportCount, 0);
+  const issuesCount = issueRows.length;
+  const duplicatesFolded = Math.max(0, reportsReceived - issuesCount);
+  const actedOn = issueRows.filter((i) => i.status !== "received").length;
+  const resolved = issueRows.filter((i) => i.status === "resolved").length;
+
+  // Median time-to-first-response: for each issue, the earliest event that moved
+  // it OFF "received" (the first real staff action), measured from issue
+  // creation. Reconstructed from the append-only status_events log — the
+  // accurate source. When the log has no advance event for an acted-on issue
+  // (e.g. current prod data predates event logging), fall back to the issue's
+  // statusChangedAt so the metric still reflects reality instead of going blank.
+  // Issues never advanced past "received" don't count either way.
+  const firstMoveByIssue = new Map<string, Date>();
+  for (const e of eventRows) {
+    if (e.toStatus === "received") continue;
+    const prev = firstMoveByIssue.get(e.issueId);
+    if (!prev || e.createdAt < prev) firstMoveByIssue.set(e.issueId, e.createdAt);
+  }
+  const responseDays: number[] = [];
+  for (const i of issueRows) {
+    if (i.status === "received") continue; // never actioned
+    const movedAt = firstMoveByIssue.get(i.id) ?? i.statusChangedAt;
+    const days = (movedAt.getTime() - i.createdAt.getTime()) / 86_400_000;
+    if (days >= 0) responseDays.push(days);
+  }
+  const medianFirstResponseDays = median(responseDays);
+
+  // Ward breakdown. Null-ward issues (live intake arrives ward-less) are counted
+  // honestly in their own bucket rather than hidden.
+  const byWard = new Map<string, typeof issueRows>();
+  let unassignedIssues = 0;
+  for (const i of issueRows) {
+    if (i.ward === null) {
+      unassignedIssues += 1;
+      continue;
+    }
+    const list = byWard.get(i.ward) ?? [];
+    list.push(i);
+    byWard.set(i.ward, list);
+  }
+  const wards: WardStat[] = [];
+  for (const [key, list] of byWard) {
+    const totalReports = list.reduce((n, i) => n + i.reportCount, 0);
+    const openIssues = list.filter((i) => isOpen(i.status)).length;
+    const loudestIssue = list.reduce((a, b) =>
+      b.reportCount > a.reportCount ? b : a,
+    );
+    wards.push({
+      key,
+      totalReports,
+      openIssues,
+      loudest: {
+        category: loudestIssue.category,
+        summary: loudestIssue.summary,
+        reportCount: loudestIssue.reportCount,
+      },
+    });
+  }
+  wards.sort((a, b) => b.totalReports - a.totalReports);
+
+  return {
+    reportsReceived,
+    issuesCount,
+    duplicatesFolded,
+    actedOn,
+    resolved,
+    medianFirstResponseDays,
+    wards,
+    unassignedIssues,
+  };
 }
