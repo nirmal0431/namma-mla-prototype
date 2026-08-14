@@ -1,13 +1,20 @@
-// Slim, HONEST rail. The product is deliberately one screen (see CONTEXT.md:
-// no tenancy, no multi-user, MLA scorecards/analytics are explicitly NOT built),
-// so we never render fake routes an MLA could dead-click in a live demo. Only
-// Dashboard is real and active; the rest are visibly disabled "soon" markers
-// that make the frame feel considered without lying about what exists.
+"use client";
 
-const SOON = [
-  { key: "reports", label: "Reports", icon: iconReports },
-  { key: "insights", label: "Insights", icon: iconInsights },
+// Slim, HONEST rail. We never render fake routes an MLA could dead-click in a
+// live demo — only pages that actually exist are links. Dashboard and Insights
+// are real and route-aware (the active one is highlighted off the pathname);
+// Reports stays a visibly-disabled "Soon" marker because it isn't built. See
+// CONTEXT.md (no tenancy, no multi-user; nothing that lies about what exists).
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+const NAV = [
+  { key: "dashboard", label: "Dashboard", href: "/", icon: IconDashboard },
+  { key: "insights", label: "Insights", href: "/insights", icon: IconInsights },
 ] as const;
+
+const SOON = [{ key: "reports", label: "Reports", icon: IconReports }] as const;
 
 export function Sidebar() {
   return (
@@ -19,6 +26,7 @@ export function Sidebar() {
 
 // The rail's inner content, shared by the desktop <aside> and the mobile drawer.
 export function SidebarContent() {
+  const pathname = usePathname();
   return (
     <>
       <div className="flex items-center gap-3 px-5 py-5">
@@ -36,13 +44,25 @@ export function SidebarContent() {
       </div>
 
       <nav className="flex flex-col gap-1 px-3 py-2">
-        <span
-          aria-current="page"
-          className="flex items-center gap-3 rounded-lg bg-teal-tint px-3 py-2 text-sm font-medium text-teal"
-        >
-          <IconDashboard />
-          Dashboard
-        </span>
+        {NAV.map((item) => {
+          const active = pathname === item.href;
+          return (
+            <Link
+              key={item.key}
+              href={item.href}
+              aria-current={active ? "page" : undefined}
+              className={
+                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors " +
+                (active
+                  ? "bg-teal-tint font-medium text-teal"
+                  : "text-muted hover:bg-surface-2 hover:text-foreground")
+              }
+            >
+              <item.icon />
+              {item.label}
+            </Link>
+          );
+        })}
         {SOON.map((item) => (
           <span
             key={item.key}
@@ -89,7 +109,7 @@ function IconDashboard() {
     </svg>
   );
 }
-function iconReports() {
+function IconReports() {
   return (
     <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M4 2h5l3 3v9H4V2Z" />
@@ -97,7 +117,7 @@ function iconReports() {
     </svg>
   );
 }
-function iconInsights() {
+function IconInsights() {
   return (
     <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M2 14V2M2 14h12M5 11l3-3 2 2 4-5" />
