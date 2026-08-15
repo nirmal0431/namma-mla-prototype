@@ -36,6 +36,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 import {
   setIssueStatus,
+  setIssueLocality,
   mergeIssues,
   splitTicket,
   correctTranscript,
@@ -125,6 +126,35 @@ const getIssue = async (id: string) =>
 const getTicket = async (id: string) =>
   (await h.db.select().from(tickets).where(eq(tickets.id, id)))[0];
 const allIssues = () => h.db.select().from(issues);
+
+describe("setIssueLocality", () => {
+  it("sets a valid gazetteer locality on the issue and all its tickets", async () => {
+    const c = await seedCitizen();
+    const issue = await addIssue({ ward: null });
+    const t1 = await addTicket(c, issue.id, { ward: null });
+    const t2 = await addTicket(c, issue.id, { ward: null });
+
+    const res = await setIssueLocality(issue.id, "kolivakkam");
+    expect(res.ok).toBe(true);
+    expect((await getIssue(issue.id)).ward).toBe("kolivakkam");
+    expect((await getTicket(t1.id)).ward).toBe("kolivakkam");
+    expect((await getTicket(t2.id)).ward).toBe("kolivakkam");
+  });
+
+  it("rejects an unknown locality id without mutating the issue", async () => {
+    const c = await seedCitizen();
+    const issue = await addIssue({ ward: "ward_1" });
+    await addTicket(c, issue.id, { ward: "ward_1" });
+    const res = await setIssueLocality(issue.id, "not-a-real-village");
+    expect(res.ok).toBe(false);
+    expect((await getIssue(issue.id)).ward).toBe("ward_1"); // unchanged
+  });
+
+  it("refuses when not authenticated", async () => {
+    authState.authed = false;
+    await expect(setIssueLocality("x", "kolivakkam")).rejects.toThrow();
+  });
+});
 
 describe("mergeIssues", () => {
   it("moves the secondary's tickets onto the primary, deletes the secondary, and recounts", async () => {

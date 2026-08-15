@@ -13,6 +13,7 @@ import {
 } from "@/lib/reference";
 import {
   setIssueStatus,
+  setIssueLocality,
   mergeIssues,
   splitTicket,
   correctTranscript,
@@ -20,6 +21,7 @@ import {
   sendCannedReply,
 } from "@/lib/actions";
 import { CANNED_REPLIES } from "@/lib/templates";
+import { filterLocalities } from "@/lib/locality";
 import { CategoryIcon } from "./category-icon";
 
 // Refined status pill: a faint wash of the status hue, same-hue text, and a
@@ -164,6 +166,7 @@ export function IssueCard({ issue }: { issue: IssueWithTickets }) {
       {open && (
         <div className="border-t border-border px-4 py-4">
           <StatusControls issue={issue} />
+          <LocalityControl issueId={issue.id} current={issue.ward} />
           <MergeControl issueId={issue.id} />
           <div className="mt-4">
             <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
@@ -272,6 +275,67 @@ function StatusControls({ issue }: { issue: IssueWithTickets }) {
         </p>
       )}
       {error && <p className="mt-1.5 text-xs text-[var(--danger)]">{error}</p>}
+    </div>
+  );
+}
+
+// Staff assign / correct the locality by typing part of the village name (Tamil
+// or English) and tapping a match. Backed by the constituency gazetteer — the
+// same list the bot auto-matches against, so staff and bot speak one vocabulary.
+// 130 localities is far too many for a button row, hence a type-to-filter select.
+function LocalityControl({ issueId, current }: { issueId: string; current: string | null }) {
+  const [pending, start] = useTransition();
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const cur = wardLabel(current);
+  const results = q.trim() ? filterLocalities(q, 8) : [];
+
+  function assign(id: string) {
+    start(async () => {
+      await setIssueLocality(issueId, id);
+      setOpen(false);
+      setQ("");
+    });
+  }
+
+  return (
+    <div className="mt-2">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        disabled={pending}
+        className="cursor-pointer rounded text-xs font-medium text-teal transition-colors hover:text-teal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
+      >
+        {open ? "Cancel" : current ? `Locality: ${cur.en} — change…` : "Set locality…"}
+      </button>
+      {open && (
+        <div className="mt-1.5 rounded-lg bg-background p-2">
+          <input
+            autoFocus
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Type a village name (Tamil or English)…"
+            className="w-full rounded-md border border-border bg-surface px-2 py-1 text-sm text-foreground outline-none focus:border-teal"
+          />
+          {q.trim() && (
+            <ul className="mt-1.5 flex max-h-56 flex-col gap-1 overflow-y-auto">
+              {results.map((l) => (
+                <li key={l.id}>
+                  <button
+                    disabled={pending}
+                    onClick={() => assign(l.id)}
+                    className="min-h-[36px] w-full cursor-pointer rounded-md border border-border bg-surface px-2 py-1 text-left text-sm transition-colors hover:bg-teal-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
+                  >
+                    {l.ta} <span className="text-muted">· {l.en}</span>
+                  </button>
+                </li>
+              ))}
+              {results.length === 0 && (
+                <li className="px-1 py-1 text-xs text-muted">No matching locality.</li>
+              )}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
 }

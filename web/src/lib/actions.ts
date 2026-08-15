@@ -14,6 +14,7 @@ import { isAuthed, signOut } from "@/lib/auth";
 import { applyIssueStatus } from "@/lib/status";
 import { sendText } from "@/lib/whatsapp/client";
 import { cannedReply, isCannedReplyKey } from "@/lib/templates";
+import { localityById } from "@/lib/locality";
 
 async function requireAuth() {
   if (!(await isAuthed())) throw new Error("Not authorised");
@@ -33,6 +34,27 @@ export async function setIssueStatus(
   const res = await applyIssueStatus(issueId, status, closeReason ?? null, "staff");
   if (res.ok) revalidatePath("/");
   return { ok: res.ok, error: res.error };
+}
+
+// --- Locality assignment -------------------------------------------------
+// Staff set (or correct) the locality for an Issue and all its tickets. The
+// value is a gazetteer id (validated against the constituency locality list);
+// wardLabel renders it bilingually. Applied to the whole cluster so the Issue
+// and every constituent ticket agree on one locality.
+export async function setIssueLocality(
+  issueId: string,
+  localityId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  await requireAuth();
+  if (!localityById(localityId)) return { ok: false, error: "Unknown locality." };
+  await db.transaction(async (tx) => {
+    const [issue] = await tx.select().from(issues).where(eq(issues.id, issueId));
+    if (!issue) throw new Error("Issue not found");
+    await tx.update(issues).set({ ward: localityId }).where(eq(issues.id, issueId));
+    await tx.update(tickets).set({ ward: localityId }).where(eq(tickets.issueId, issueId));
+  });
+  revalidatePath("/");
+  return { ok: true };
 }
 
 // --- Merge ---------------------------------------------------------------
