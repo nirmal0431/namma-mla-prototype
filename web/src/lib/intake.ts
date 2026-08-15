@@ -492,7 +492,8 @@ async function handleLocalityAnswer(
       ticketId,
       body: t.localityChoose(),
       buttonText: "பகுதி",
-      rows: candidates.map((c) => ({ id: c.id, title: c.ta || c.en })),
+      // Tamil name as the tappable title; English underneath as a recognition aid.
+      rows: candidates.map((c) => ({ id: c.id, title: c.ta || c.en, description: c.en })),
     });
     return { action: "locality_choosing" };
   }

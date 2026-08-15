@@ -60,7 +60,8 @@ export async function sendText(
 // A row in a WhatsApp interactive list message.
 export interface InteractiveRow {
   id: string; // becomes interactive.list_reply.id on the tap (a locality id)
-  title: string; // <= 24 chars per WhatsApp; caller truncates
+  title: string; // <= 24 chars per WhatsApp; truncated defensively below
+  description?: string; // <= 72 chars; shown under the title (e.g. English name)
 }
 
 // Send an interactive LIST message (locality fallback). Same offline/live split
@@ -71,7 +72,11 @@ export async function sendInteractiveList(
   to: string,
   opts: SendOpts & { body: string; buttonText: string; rows: InteractiveRow[] },
 ): Promise<SendResult> {
-  const rows = opts.rows.slice(0, 10).map((r) => ({ id: r.id, title: r.title.slice(0, 24) }));
+  const rows = opts.rows.slice(0, 10).map((r) => ({
+    id: r.id,
+    title: r.title.slice(0, 24),
+    ...(r.description ? { description: r.description.slice(0, 72) } : {}),
+  }));
   let result: SendResult;
 
   if (whatsappLive()) {
