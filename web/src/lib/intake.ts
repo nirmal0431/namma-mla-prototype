@@ -14,7 +14,7 @@
 //    ASR confidence or truncation.
 //  - Non-text/voice media is refused with one Tamil reply and no ticket.
 
-import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import { citizens, issues, tickets, statusEvents, ticketAttachments } from "@/db/schema";
 import { nextReferenceCode, parseReferenceCode } from "@/lib/reference-code";
@@ -222,6 +222,21 @@ async function recentOpenTicketFor(citizenId: string) {
   return rows[0];
 }
 
+// A citizen's locality is a stable property of where they live — once they've
+// told us (on any earlier ticket, via auto-match or the tap-list), we reuse it
+// on their next grievance instead of asking again. Returns the ward of their
+// most recent warded ticket, or null if we've never learned one. Only consulted
+// when the locality fallback is on, so the 4-ward demo/simulator is unaffected.
+async function lastKnownLocalityFor(citizenId: string): Promise<string | null> {
+  const rows = await db
+    .select({ ward: tickets.ward })
+    .from(tickets)
+    .where(and(eq(tickets.citizenId, citizenId), isNotNull(tickets.ward)))
+    .orderBy(desc(tickets.createdAt))
+    .limit(1);
+  return rows[0]?.ward ?? null;
+}
+
 async function contentText(msg: NormalizedInbound): Promise<string> {
   if (msg.kind === "text") return msg.text ?? "";
   // Photo follow-up: the note is just the caption (the image itself is stored
@@ -277,10 +292,16 @@ async function createGrievance(citizenId: string, msg: NormalizedInbound): Promi
   const cat = categorize(initialText); // updated post-ASR for voice
 
   // Locality auto-detect: the citizen usually names their village in the message.
-  // A simulator-supplied ward wins; otherwise recognise it from the text. Voice
-  // has no text yet, so its locality is detected post-ASR (transcribeVoiceTicket).
-  // Best-effort — null just means the ticket stays locality-less (as before).
-  const ward = msg.ward ?? matchLocality(initialText)?.id ?? null;
+  // A simulator-supplied ward wins; otherwise recognise it from the text. If we
+  // still don't know it but the citizen told us on an earlier ticket, reuse that
+  // (a home locality doesn't change between grievances) rather than re-asking.
+  // Voice has no text yet, so its locality is detected post-ASR
+  // (transcribeVoiceTicket). Best-effort — null just means the ticket stays
+  // locality-less (as before), and we ask.
+  const ward =
+    msg.ward ??
+    matchLocality(initialText)?.id ??
+    (localityFallbackEnabled() ? await lastKnownLocalityFor(citizenId) : null);
 
   // A bare photo (no caption) can't be keyword-categorised, so it lands as an
   // "Other" needs-review ticket — staff open the photo to triage it. A captioned
@@ -384,8 +405,14 @@ async function transcribeVoiceTicket(
 
   // Locality is only detectable now, from the transcript. Keep any ward already
   // set (e.g. by the simulator at creation); otherwise recognise it from what she
-  // said. Set before dedup so a warded fold can fire.
-  const ward = ticket?.ward ?? matchLocality(tr.transcript)?.id ?? null;
+  // said, or reuse a locality she gave on an earlier ticket instead of re-asking.
+  // Set before dedup so a warded fold can fire.
+  const ward =
+    ticket?.ward ??
+    matchLocality(tr.transcript)?.id ??
+    (localityFallbackEnabled() && ticket
+      ? await lastKnownLocalityFor(ticket.citizenId)
+      : null);
 
   await db
     .update(tickets)

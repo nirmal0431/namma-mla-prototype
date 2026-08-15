@@ -84,6 +84,11 @@ export function IssueCard({ issue }: { issue: IssueWithTickets }) {
   // in instead.
   const singleCode =
     issue.tickets.length === 1 ? issue.tickets[0]?.referenceCode ?? null : null;
+  // Reporter's number, shown on the header only for a single-ticket issue — a
+  // cluster has many reporters, so one number would mislead (same reasoning as
+  // the TN code above); the expanded ticket rows show each reporter's number.
+  const singlePhone =
+    issue.tickets.length === 1 ? issue.tickets[0]?.phoneE164 ?? null : null;
 
   return (
     <div
@@ -126,6 +131,9 @@ export function IssueCard({ issue }: { issue: IssueWithTickets }) {
               {cat.en}
             </span>
             <span className="text-xs text-muted">· {ward.en}</span>
+            {singlePhone && (
+              <span className="font-mono text-xs text-muted">· {singlePhone}</span>
+            )}
             {issue.urgency === "urgent" && (
               <span
                 className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[color:var(--background)]"

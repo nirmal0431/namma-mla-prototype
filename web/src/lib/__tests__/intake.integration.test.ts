@@ -274,6 +274,31 @@ describe("handleInbound — locality fallback (LOCALITY_FALLBACK on)", () => {
     expect(await allTickets()).toHaveLength(2);
     expect(await allIssues()).toHaveLength(1); // folded
   });
+
+  it("reuses a known locality on a later grievance instead of re-asking", async () => {
+    vi.stubEnv("LOCALITY_FALLBACK", "1");
+    // First grievance: locality-less, then the citizen answers Kolivakkam.
+    const first = await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
+    if (first.action !== "created") throw new Error("unreachable");
+    await handleInbound(textMsg(P, "கோலிவாக்கம்"));
+    expect((await citizenByPhone(P)).awaitingLocalityTicketId).toBeNull();
+    // Resolve it so the next message is a NEW ticket, not a follow-up attach.
+    await h.db
+      .update(tickets)
+      .set({ status: "resolved" })
+      .where(eq(tickets.referenceCode, first.referenceCode));
+
+    // Second grievance, still no locality named — but we know theirs now, so it
+    // is reused: full receipt, no locality question, awaiting stays clear.
+    const before = await outboundByTemplate("locality_ask");
+    const second = await handleInbound(textMsg(P, "கரன்ட் இல்லை"));
+    if (second.action !== "created") throw new Error("unreachable");
+    expect((await ticketByCode(second.referenceCode)).ward).toBe("kolivakkam");
+    expect(await outboundByTemplate("locality_ask")).toHaveLength(before.length);
+    expect((await citizenByPhone(P)).awaitingLocalityTicketId).toBeNull();
+    const receipt = (await outboundByTemplate("confirmation")).at(-1)!;
+    expect(receipt.renderedBody).toContain("forward");
+  });
 });
 
 describe("handleInbound — status check (creates no ticket)", () => {
