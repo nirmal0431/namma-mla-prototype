@@ -11,6 +11,7 @@ import { db, client } from "@/db";
 import {
   outboundMessages,
   statusEvents,
+  ticketAttachments,
   tickets,
   issues,
   citizens,
@@ -22,6 +23,7 @@ async function main() {
   // Delete in FK-safe order: children before parents.
   await db.delete(outboundMessages);
   await db.delete(statusEvents);
+  await db.delete(ticketAttachments);
   await db.delete(tickets);
   await db.delete(issues);
   await db.delete(citizens);
