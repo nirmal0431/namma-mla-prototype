@@ -2,7 +2,7 @@
 // independent of Meta's wire format. The route handler translates a Meta webhook
 // payload into this; the simulator constructs it directly.
 
-export type InboundKind = "text" | "voice" | "image" | "unsupported";
+export type InboundKind = "text" | "voice" | "image" | "interactive" | "unsupported";
 
 export interface NormalizedInbound {
   messageId: string; // Meta wamid, or a synthetic id in simulation
@@ -19,6 +19,11 @@ export interface NormalizedInbound {
     mimeType: string; // e.g. "audio/ogg", "image/jpeg"
     durationSeconds?: number; // voice only, when Meta reports it
   };
+
+  // interactive: a tap on a button / list row we sent (locality fallback). The
+  // row id is a locality gazetteer id; the title is the label the citizen saw.
+  interactiveReplyId?: string;
+  interactiveReplyTitle?: string;
 
   // unsupported: image | video | document | sticker | location | contacts | ...
   unsupportedType?: string;

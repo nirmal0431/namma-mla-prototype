@@ -30,6 +30,11 @@ export const citizens = pgTable("citizens", {
   // non-grievance reply). Used to stay quiet for an hour so a spammer or a
   // confused sender can't be pinged repeatedly. Null = never noticed.
   lastNoticeAt: timestamp("last_notice_at", { withTimezone: true }),
+  // Locality-on-Tap fallback: when a grievance is created without a detected
+  // locality we ask the citizen which village it is; this holds the ticket that
+  // question is about, so their NEXT message is read as the answer. Cleared once
+  // the locality is set (or the ask is abandoned). Null = not awaiting an answer.
+  awaitingLocalityTicketId: uuid("awaiting_locality_ticket_id"),
 });
 
 // --- Issue ---------------------------------------------------------------

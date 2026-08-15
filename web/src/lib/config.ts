@@ -89,3 +89,14 @@ export function isDemoTester(phone: string): boolean {
   if (list.size === 0) return true; // gate off: offline dev / simulator
   return list.has(phone);
 }
+
+// Locality-on-Tap fallback gate. Auto-match (recognising a village named in the
+// message) is ALWAYS on and harmless. But the conversational fallback — asking a
+// citizen for their locality when none was detected, then reading their next
+// message as the answer — intercepts follow-up messages, which would disrupt the
+// generic 4-ward demo and the multi-message simulator. So it's OFF by default and
+// enabled only for a gazetteer-backed deployment (e.g. Uthiramerur). Read at call
+// time so tests can toggle it. Set LOCALITY_FALLBACK=1 to enable.
+export function localityFallbackEnabled(): boolean {
+  return process.env.LOCALITY_FALLBACK === "1";
+}

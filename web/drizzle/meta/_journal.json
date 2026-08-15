@@ -22,6 +22,13 @@
       "when": 1786600214400,
       "tag": "0002_blue_sally_floyd",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1786787791863,
+      "tag": "0003_smart_shadowcat",
+      "breakpoints": true
     }
   ]
 }

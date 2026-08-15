@@ -1,0 +1,1 @@
+ALTER TABLE "citizens" ADD COLUMN "awaiting_locality_ticket_id" uuid;

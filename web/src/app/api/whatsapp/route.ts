@@ -66,10 +66,15 @@ interface MetaMessage {
   from: string; // digits, no "+"
   id: string;
   timestamp: string; // unix seconds
-  type: string; // text | audio | image | video | document | sticker | location | ...
+  type: string; // text | audio | image | interactive | video | document | ...
   text?: { body: string };
   audio?: { id: string; mime_type: string; voice?: boolean };
   image?: { id: string; mime_type: string; caption?: string };
+  interactive?: {
+    type: string; // "list_reply" | "button_reply"
+    list_reply?: { id: string; title: string };
+    button_reply?: { id: string; title: string };
+  };
 }
 
 export function parseMetaWebhook(payload: MetaWebhook): NormalizedInbound[] {
@@ -109,6 +114,19 @@ function normalizeMessage(m: MetaMessage): NormalizedInbound {
       text: m.image.caption,
       media: { id: m.image.id, mimeType: m.image.mime_type },
     };
+  }
+  if (m.type === "interactive" && m.interactive) {
+    // A tap on a list row / button we sent (locality fallback). The reply id is
+    // a locality gazetteer id.
+    const reply = m.interactive.list_reply ?? m.interactive.button_reply;
+    if (reply) {
+      return {
+        ...base,
+        kind: "interactive",
+        interactiveReplyId: reply.id,
+        interactiveReplyTitle: reply.title,
+      };
+    }
   }
   return { ...base, kind: "unsupported", unsupportedType: m.type };
 }

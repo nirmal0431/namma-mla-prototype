@@ -24,7 +24,13 @@ export type TemplateKey =
   // outbound so there's a full record of what was said.
   | "reply_need_location"
   | "reply_forwarded_dept"
-  | "reply_acknowledged";
+  | "reply_acknowledged"
+  // Locality-on-Tap fallback: asked when a grievance came in without a detected
+  // locality; the citizen replies with their village name or taps a list row.
+  | "locality_ask"
+  | "locality_choose"
+  | "locality_saved"
+  | "locality_not_found";
 
 // First-contact greeting. Explains this is the office's grievance line and that
 // they can send a voice note in Tamil. (What the number does — not a menu.)
@@ -197,4 +203,30 @@ export function isCannedReplyKey(key: string): key is CannedReplyKey {
 
 export function cannedReply(key: CannedReplyKey, referenceCode: string): string {
   return CANNED_BODY[key](referenceCode);
+}
+
+// --- Locality-on-Tap fallback -------------------------------------------
+// Asked right after the receipt when we couldn't recognise the village from the
+// message. Keeps the register-first flow: the ticket already exists; this only
+// enriches its locality. "பகுதி" = locality (the MLA-deployment term).
+export function localityAsk(): string {
+  return [
+    "இந்தப் பிரச்சினை எந்தப் பகுதியில்?",
+    "உங்கள் ஊர்/பகுதியின் பெயரைத் தமிழில் அனுப்பவும்.",
+  ].join("\n");
+}
+
+// Body shown above the tap-list when the typed name matched several villages.
+export function localityChoose(): string {
+  return "கீழே உள்ள பட்டியலில் உங்கள் பகுதியைத் தேர்ந்தெடுக்கவும்:";
+}
+
+// Locality recorded on the ticket. Names it back so she knows it registered.
+export function localitySaved(localityTa: string): string {
+  return `உங்கள் பகுதி பதிவு செய்யப்பட்டது: ${localityTa}.`;
+}
+
+// Typed name matched nothing; staff will set the locality by hand.
+export function localityNotFound(): string {
+  return "மன்னிக்கவும், அந்தப் பகுதியைக் கண்டறிய முடியவில்லை. எங்கள் அலுவலகம் அதைச் சேர்க்கும்.";
 }

@@ -78,6 +78,12 @@ const unsupportedMsg = (from: string, type: string): NormalizedInbound => ({
   unsupportedType: type,
 });
 
+const interactiveMsg = (from: string, replyId: string): NormalizedInbound => ({
+  ...base(from, "interactive"),
+  interactiveReplyId: replyId,
+  interactiveReplyTitle: replyId,
+});
+
 // --- query helpers -------------------------------------------------------
 
 const allTickets = () => h.db.select().from(tickets);
@@ -86,6 +92,8 @@ const ticketByCode = async (code: string) =>
   (await h.db.select().from(tickets).where(eq(tickets.referenceCode, code)))[0];
 const outboundByTemplate = async (key: string) =>
   (await h.db.select().from(outboundMessages)).filter((m) => m.templateKey === key);
+const citizenByPhone = async (phone: string) =>
+  (await h.db.select().from(citizens).where(eq(citizens.phoneE164, phone)))[0];
 
 describe("handleInbound — text grievance", () => {
   it("creates a ticket, its Issue, a first StatusEvent, and sends a confirmation", async () => {
@@ -165,6 +173,84 @@ describe("handleInbound — locality auto-detect", () => {
     expect(second).toMatchObject({ action: "created", folded: true });
     expect(await allTickets()).toHaveLength(2);
     expect(await allIssues()).toHaveLength(1);
+  });
+});
+
+describe("handleInbound — locality fallback (LOCALITY_FALLBACK on)", () => {
+  const P = "+919810000009";
+
+  it("does NOT ask for locality when the flag is off (default)", async () => {
+    const out = await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
+    if (out.action !== "created") throw new Error("unreachable");
+    expect(await outboundByTemplate("locality_ask")).toHaveLength(0);
+    expect((await citizenByPhone(P)).awaitingLocalityTicketId).toBeNull();
+  });
+
+  it("asks for locality and sets awaiting state when none is detected", async () => {
+    vi.stubEnv("LOCALITY_FALLBACK", "1");
+    const out = await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
+    if (out.action !== "created") throw new Error("unreachable");
+    const ticket = await ticketByCode(out.referenceCode);
+    expect(await outboundByTemplate("locality_ask")).toHaveLength(1);
+    expect((await citizenByPhone(P)).awaitingLocalityTicketId).toBe(ticket.id);
+  });
+
+  it("resolves a typed answer: sets ward on ticket+issue, confirms, clears awaiting", async () => {
+    vi.stubEnv("LOCALITY_FALLBACK", "1");
+    const created = await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
+    if (created.action !== "created") throw new Error("unreachable");
+
+    const ans = await handleInbound(textMsg(P, "கோலிவாக்கம்"));
+    expect(ans).toMatchObject({ action: "locality_set", localityId: "kolivakkam" });
+
+    const ticket = await ticketByCode(created.referenceCode);
+    expect(ticket.ward).toBe("kolivakkam");
+    const [issue] = await allIssues();
+    expect(issue.ward).toBe("kolivakkam");
+    expect(await outboundByTemplate("locality_saved")).toHaveLength(1);
+    expect((await citizenByPhone(P)).awaitingLocalityTicketId).toBeNull();
+  });
+
+  it("accepts a tapped list row (interactive reply) as the answer", async () => {
+    vi.stubEnv("LOCALITY_FALLBACK", "1");
+    const created = await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
+    if (created.action !== "created") throw new Error("unreachable");
+
+    const ans = await handleInbound(interactiveMsg(P, "uthiramerur"));
+    expect(ans).toMatchObject({ action: "locality_set", localityId: "uthiramerur" });
+    expect((await ticketByCode(created.referenceCode)).ward).toBe("uthiramerur");
+  });
+
+  it("offers a tap-list and keeps awaiting when the typed name is ambiguous", async () => {
+    vi.stubEnv("LOCALITY_FALLBACK", "1");
+    await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
+    const ans = await handleInbound(textMsg(P, "kav"));
+    expect(ans).toMatchObject({ action: "locality_choosing" });
+    expect(await outboundByTemplate("locality_choose")).toHaveLength(1);
+    // still awaiting the tap
+    expect((await citizenByPhone(P)).awaitingLocalityTicketId).not.toBeNull();
+  });
+
+  it("gives up gracefully on an unrecognised answer and clears awaiting", async () => {
+    vi.stubEnv("LOCALITY_FALLBACK", "1");
+    await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
+    const ans = await handleInbound(textMsg(P, "zzqq nowhere xyz"));
+    expect(ans).toMatchObject({ action: "locality_unresolved" });
+    expect(await outboundByTemplate("locality_not_found")).toHaveLength(1);
+    expect((await citizenByPhone(P)).awaitingLocalityTicketId).toBeNull();
+  });
+
+  it("a resolved answer folds a second same-locality report via dedup", async () => {
+    vi.stubEnv("LOCALITY_FALLBACK", "1");
+    // first citizen: locality-less water ticket, then answers Kolivakkam
+    await handleInbound(textMsg("+919810000001", "தண்ணீர் வரலை"));
+    await handleInbound(textMsg("+919810000001", "கோலிவாக்கம்"));
+    // second citizen: same, answers Kolivakkam -> should fold into the first
+    await handleInbound(textMsg("+919810000002", "குடிநீர் பிரச்சனை"));
+    const second = await handleInbound(textMsg("+919810000002", "கோலிவாக்கம்"));
+    expect(second.action).toBe("locality_set");
+    expect(await allTickets()).toHaveLength(2);
+    expect(await allIssues()).toHaveLength(1); // folded
   });
 });
 

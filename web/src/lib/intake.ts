@@ -21,10 +21,9 @@ import { nextReferenceCode, parseReferenceCode } from "@/lib/reference-code";
 import { categorize } from "@/lib/categorize";
 import { dedupTicket } from "@/lib/dedup";
 import { classifyInbound, isEmergency } from "@/lib/safety";
-import { matchLocality } from "@/lib/locality";
 import { transcribe } from "@/lib/asr/sarvam";
 import { fetchAndStoreAudio, fetchAndStoreMedia } from "@/lib/whatsapp/media";
-import { sendText } from "@/lib/whatsapp/client";
+import { sendText, sendInteractiveList } from "@/lib/whatsapp/client";
 import * as t from "@/lib/templates";
 import type { TemplateKey } from "@/lib/templates";
 import {
@@ -33,7 +32,9 @@ import {
   NEEDS_REVIEW_THRESHOLD,
   QUIET_WINDOW_MS,
   isDemoTester,
+  localityFallbackEnabled,
 } from "@/lib/config";
+import { matchLocality, filterLocalities, localityById } from "@/lib/locality";
 import type { NormalizedInbound } from "@/lib/whatsapp/types";
 
 // Ticket statuses that still accept a same-number follow-up attach. A reply to a
@@ -49,10 +50,22 @@ export type IntakeOutcome =
   | { action: "emergency" } // life-safety language -> emergency services, no ticket
   | { action: "demo_refused" } // non-allowlisted number -> demo notice + 1100, no ticket
   | { action: "non_grievance" } // greeting/thanks/spam -> one reply, no ticket
-  | { action: "greeted" }; // greeting only (no grievance content)
+  | { action: "greeted" } // greeting only (no grievance content)
+  // Locality-on-Tap fallback (only when LOCALITY_FALLBACK is on):
+  | { action: "locality_set"; ticketReferenceCode: string; localityId: string } // answer resolved -> ward set
+  | { action: "locality_choosing" } // typed name was ambiguous -> tap-list sent
+  | { action: "locality_unresolved" }; // couldn't resolve -> staff will assign
 
 export async function handleInbound(msg: NormalizedInbound): Promise<IntakeOutcome> {
   const citizen = await upsertCitizen(msg.from);
+
+  // Locality-on-Tap fallback: if we asked this citizen which village their last
+  // ticket was in, their next message is the ANSWER (a typed name or a tap on the
+  // list we sent), not a new grievance. Handle it here, before normal routing.
+  // A text emergency still wins (checked inside).
+  if (localityFallbackEnabled() && citizen.awaitingLocalityTicketId) {
+    return handleLocalityAnswer(msg, citizen);
+  }
 
   // Unsupported media: one Tamil refusal, no ticket.
   if (msg.kind === "unsupported") {
@@ -147,18 +160,24 @@ interface Citizen {
   citizenId: string;
   firstContact: boolean;
   lastNoticeAt: Date | null;
+  awaitingLocalityTicketId: string | null;
 }
 
 async function upsertCitizen(phone: string): Promise<Citizen> {
   const existing = await db.select().from(citizens).where(eq(citizens.phoneE164, phone));
   if (existing[0]) {
-    return { citizenId: existing[0].id, firstContact: false, lastNoticeAt: existing[0].lastNoticeAt };
+    return {
+      citizenId: existing[0].id,
+      firstContact: false,
+      lastNoticeAt: existing[0].lastNoticeAt,
+      awaitingLocalityTicketId: existing[0].awaitingLocalityTicketId,
+    };
   }
   const [created] = await db
     .insert(citizens)
     .values({ phoneE164: phone, preferredLanguage: "ta" })
     .returning();
-  return { citizenId: created.id, firstContact: true, lastNoticeAt: null };
+  return { citizenId: created.id, firstContact: true, lastNoticeAt: null, awaitingLocalityTicketId: null };
 }
 
 // Send a no-ticket NOTICE (demo refusal / non-grievance nudge) at most once per
@@ -330,6 +349,8 @@ async function createGrievance(citizenId: string, msg: NormalizedInbound): Promi
 
   // Text / captioned photo: category is settled, run dedup immediately.
   const dedup = await dedupTicket(ticketId);
+  // No locality recognised in the text -> ask (locality-on-tap fallback).
+  await askLocalityIfNeeded(msg.from, citizenId, ticketId, ward);
   return {
     action: "created",
     referenceCode,
@@ -395,6 +416,9 @@ async function transcribeVoiceTicket(
   // the emergency-services reply so the citizen is pointed at real help.
   if (isEmergency(tr.transcript)) {
     await sendText(msg.from, t.emergencyNotice(), { templateKey: "emergency_notice" });
+  } else if (ticket) {
+    // No locality recognised in the transcript -> ask (locality-on-tap fallback).
+    await askLocalityIfNeeded(msg.from, ticket.citizenId, ticketId, ward);
   }
 
   return {
@@ -406,4 +430,127 @@ async function transcribeVoiceTicket(
     truncated,
     folded: dedup.folded,
   };
+}
+
+// --- Locality-on-Tap fallback -------------------------------------------
+
+// After a grievance whose locality we couldn't recognise, ask the citizen which
+// village it is and remember which ticket the question is about, so their next
+// message is read as the answer. Gated: no-op unless LOCALITY_FALLBACK is on or a
+// locality was already set.
+async function askLocalityIfNeeded(
+  to: string,
+  citizenId: string,
+  ticketId: string,
+  ward: string | null,
+): Promise<void> {
+  if (!localityFallbackEnabled() || ward) return;
+  await db
+    .update(citizens)
+    .set({ awaitingLocalityTicketId: ticketId })
+    .where(eq(citizens.id, citizenId));
+  await sendText(to, t.localityAsk(), { templateKey: "locality_ask", ticketId });
+}
+
+// The citizen's reply to the locality question: a tapped list row (id = locality
+// id), or a typed/spoken village name we match against the gazetteer.
+async function handleLocalityAnswer(
+  msg: NormalizedInbound,
+  citizen: Citizen,
+): Promise<IntakeOutcome> {
+  const ticketId = citizen.awaitingLocalityTicketId!;
+
+  // A tap on the list we sent carries the locality id directly.
+  if (msg.kind === "interactive") {
+    const loc = localityById(msg.interactiveReplyId);
+    return loc
+      ? setLocalityOnTicket(msg.from, citizen.citizenId, ticketId, loc.id)
+      : unresolveLocality(msg.from, citizen.citizenId, ticketId);
+  }
+
+  // Otherwise read the answer text (typed, photo caption, or transcribed voice).
+  const answer = await contentText(msg);
+
+  // Life-safety still wins, even mid-question.
+  if (answer && isEmergency(answer)) {
+    await clearAwaiting(citizen.citizenId);
+    await sendText(msg.from, t.emergencyNotice(), { templateKey: "emergency_notice" });
+    return { action: "emergency" };
+  }
+
+  const m = matchLocality(answer);
+  if (m) return setLocalityOnTicket(msg.from, citizen.citizenId, ticketId, m.id);
+
+  const candidates = filterLocalities(answer, 10);
+  if (candidates.length === 1) {
+    return setLocalityOnTicket(msg.from, citizen.citizenId, ticketId, candidates[0].id);
+  }
+  if (candidates.length >= 2) {
+    // Ambiguous typed name -> offer the matches as a tap-list, keep awaiting.
+    await sendInteractiveList(msg.from, {
+      templateKey: "locality_choose",
+      ticketId,
+      body: t.localityChoose(),
+      buttonText: "பகுதி",
+      rows: candidates.map((c) => ({ id: c.id, title: c.ta || c.en })),
+    });
+    return { action: "locality_choosing" };
+  }
+  // Nothing matched -> stop asking; staff will assign the locality.
+  return unresolveLocality(msg.from, citizen.citizenId, ticketId);
+}
+
+// Write the locality onto the ticket (and its still-singleton Issue), re-run
+// dedup now that the ward is known (so a warded fold can finally fire), confirm
+// to the citizen, and stop awaiting. dedup is only re-run for a singleton ticket:
+// a ticket already folded into a shared Issue must not trigger dedup's
+// singleton-deletion on that shared parent.
+async function setLocalityOnTicket(
+  to: string,
+  citizenId: string,
+  ticketId: string,
+  localityId: string,
+): Promise<IntakeOutcome> {
+  const [ticket] = await db.select().from(tickets).where(eq(tickets.id, ticketId));
+  if (!ticket) {
+    await clearAwaiting(citizenId);
+    return { action: "locality_unresolved" };
+  }
+
+  await db.update(tickets).set({ ward: localityId }).where(eq(tickets.id, ticketId));
+
+  let singleton = false;
+  if (ticket.issueId) {
+    const siblings = await db.select().from(tickets).where(eq(tickets.issueId, ticket.issueId));
+    singleton = siblings.length === 1;
+    if (singleton) {
+      await db.update(issues).set({ ward: localityId }).where(eq(issues.id, ticket.issueId));
+    }
+  }
+  if (singleton) await dedupTicket(ticketId); // may fold into the warded cluster
+
+  const loc = localityById(localityId);
+  await sendText(to, t.localitySaved(loc?.ta ?? localityId), {
+    templateKey: "locality_saved",
+    ticketId,
+  });
+  await clearAwaiting(citizenId);
+  return { action: "locality_set", ticketReferenceCode: ticket.referenceCode, localityId };
+}
+
+async function unresolveLocality(
+  to: string,
+  citizenId: string,
+  ticketId: string,
+): Promise<IntakeOutcome> {
+  await clearAwaiting(citizenId);
+  await sendText(to, t.localityNotFound(), { templateKey: "locality_not_found", ticketId });
+  return { action: "locality_unresolved" };
+}
+
+async function clearAwaiting(citizenId: string): Promise<void> {
+  await db
+    .update(citizens)
+    .set({ awaitingLocalityTicketId: null })
+    .where(eq(citizens.id, citizenId));
 }
