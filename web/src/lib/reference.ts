@@ -76,7 +76,7 @@ export function categoryLabel(key: string | null | undefined): { en: string; ta:
 }
 
 export function wardLabel(key: string | null | undefined): { en: string; ta: string } {
-  if (!key) return { en: "No ward", ta: "வார்டு இல்லை" };
+  if (!key) return { en: "No locality", ta: "பகுதி இல்லை" };
   const w = WARD_BY_KEY.get(key as WardKey);
   if (w) return { en: w.en, ta: w.ta };
   // Locality auto-detect writes gazetteer ids (e.g. "kolivakkam") into the ward

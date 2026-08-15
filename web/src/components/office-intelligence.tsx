@@ -81,18 +81,18 @@ export function OfficeIntelligenceView({ data }: { data: OfficeIntelligence }) {
         </div>
       </section>
 
-      {/* --- Ward breakdown -------------------------------------------------- */}
+      {/* --- Locality breakdown --------------------------------------------- */}
       <section aria-labelledby="wards-heading">
         <SectionHead
           id="wards-heading"
           en="Where the pressure is"
           ta="எங்கே அதிக அழுத்தம்"
-          hint="Wards ranked by how many reports they've generated, with the single loudest problem in each — the thing being reported the most."
+          hint="Localities ranked by how many reports they've generated, with the single loudest problem in each — the thing being reported the most."
         />
 
         {data.wards.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-border bg-surface/40 px-4 py-10 text-center text-sm text-muted">
-            No ward-tagged reports yet.
+            No locality-tagged reports yet.
           </p>
         ) : (
           <ul className="flex flex-col gap-3">
@@ -160,7 +160,7 @@ export function OfficeIntelligenceView({ data }: { data: OfficeIntelligence }) {
         {data.unassignedIssues > 0 && (
           <p className="mt-3 text-xs text-muted">
             {data.unassignedIssues} issue{data.unassignedIssues === 1 ? "" : "s"} not
-            yet ward-tagged — assign a ward to place {data.unassignedIssues === 1 ? "it" : "them"} on this map.
+            yet locality-tagged — assign a locality to place {data.unassignedIssues === 1 ? "it" : "them"} on this map.
           </p>
         )}
       </section>
