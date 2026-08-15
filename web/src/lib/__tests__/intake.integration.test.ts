@@ -134,6 +134,40 @@ describe("handleInbound — text grievance", () => {
   });
 });
 
+describe("handleInbound — locality auto-detect", () => {
+  it("sets the ward from a village named in the message text", async () => {
+    const out = await handleInbound(
+      textMsg("+919810000001", "கோலிவாக்கத்துல தண்ணீர் வரலை"),
+    );
+    if (out.action !== "created") throw new Error("unreachable");
+    const ticket = await ticketByCode(out.referenceCode);
+    expect(ticket.ward).toBe("kolivakkam");
+    // the Issue carries the same locality so warded dedup can fire
+    const [issue] = await allIssues();
+    expect(issue.ward).toBe("kolivakkam");
+  });
+
+  it("leaves the ward null when no locality is named", async () => {
+    const out = await handleInbound(textMsg("+919810000002", "தண்ணீர் வரலை ரொம்ப நாளா"));
+    if (out.action !== "created") throw new Error("unreachable");
+    const ticket = await ticketByCode(out.referenceCode);
+    expect(ticket.ward).toBeNull();
+  });
+
+  it("auto-detected localities let two reports fold via the real dedup path", async () => {
+    const first = await handleInbound(
+      textMsg("+919810000001", "கோலிவாக்கத்துல தண்ணீர் வரலை"),
+    );
+    expect(first.action === "created" && first.folded).toBe(false);
+    const second = await handleInbound(
+      textMsg("+919810000002", "கோலிவாக்கம் குடிநீர் பிரச்சனை"),
+    );
+    expect(second).toMatchObject({ action: "created", folded: true });
+    expect(await allTickets()).toHaveLength(2);
+    expect(await allIssues()).toHaveLength(1);
+  });
+});
+
 describe("handleInbound — status check (creates no ticket)", () => {
   it("answers a known code with its status and does not create a ticket", async () => {
     const created = await handleInbound(textMsg("+919810000001", "தண்ணீர் வரலை"));

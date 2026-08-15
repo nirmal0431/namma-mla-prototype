@@ -21,6 +21,7 @@ import { nextReferenceCode, parseReferenceCode } from "@/lib/reference-code";
 import { categorize } from "@/lib/categorize";
 import { dedupTicket } from "@/lib/dedup";
 import { classifyInbound, isEmergency } from "@/lib/safety";
+import { matchLocality } from "@/lib/locality";
 import { transcribe } from "@/lib/asr/sarvam";
 import { fetchAndStoreAudio, fetchAndStoreMedia } from "@/lib/whatsapp/media";
 import { sendText } from "@/lib/whatsapp/client";
@@ -256,6 +257,12 @@ async function createGrievance(citizenId: string, msg: NormalizedInbound): Promi
   const initialText = msg.kind === "voice" ? "" : (msg.text ?? "");
   const cat = categorize(initialText); // updated post-ASR for voice
 
+  // Locality auto-detect: the citizen usually names their village in the message.
+  // A simulator-supplied ward wins; otherwise recognise it from the text. Voice
+  // has no text yet, so its locality is detected post-ASR (transcribeVoiceTicket).
+  // Best-effort — null just means the ticket stays locality-less (as before).
+  const ward = msg.ward ?? matchLocality(initialText)?.id ?? null;
+
   // A bare photo (no caption) can't be keyword-categorised, so it lands as an
   // "Other" needs-review ticket — staff open the photo to triage it. A captioned
   // photo behaves like text. Voice is needs-review until ASR clears it.
@@ -271,7 +278,7 @@ async function createGrievance(citizenId: string, msg: NormalizedInbound): Promi
       .insert(issues)
       .values({
         category: cat.category,
-        ward: msg.ward ?? null,
+        ward,
         summary: initialText.slice(0, 120) || summaryFallback,
         reportCount: 1,
         urgency: cat.urgency,
@@ -290,7 +297,7 @@ async function createGrievance(citizenId: string, msg: NormalizedInbound): Promi
         categorySource: "auto",
         urgency: cat.urgency,
         status: "received",
-        ward: msg.ward ?? null,
+        ward,
         needsReview, // pending ASR (voice) or staff photo triage (bare image)
       })
       .returning();
@@ -347,6 +354,11 @@ async function transcribeVoiceTicket(
 
   const [ticket] = await db.select().from(tickets).where(eq(tickets.id, ticketId));
 
+  // Locality is only detectable now, from the transcript. Keep any ward already
+  // set (e.g. by the simulator at creation); otherwise recognise it from what she
+  // said. Set before dedup so a warded fold can fire.
+  const ward = ticket?.ward ?? matchLocality(tr.transcript)?.id ?? null;
+
   await db
     .update(tickets)
     .set({
@@ -356,6 +368,7 @@ async function transcribeVoiceTicket(
       languageDetected: tr.language,
       category: cat.category,
       urgency: cat.urgency,
+      ward,
       needsReview,
       truncated,
     })
@@ -368,6 +381,7 @@ async function transcribeVoiceTicket(
       .set({
         category: cat.category,
         urgency: cat.urgency,
+        ward,
         summary: (tr.transcript || `Voice report ${referenceCode}`).slice(0, 120),
       })
       .where(eq(issues.id, ticket.issueId));

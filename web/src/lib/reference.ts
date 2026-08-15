@@ -7,6 +7,8 @@
 // Naming stays role-neutral across the app: we say "office" / "representative",
 // never "MLA" hardcoded, so the same code serves any elected representative.
 
+import { localityById } from "@/lib/locality";
+
 export const CATEGORIES = [
   { key: "water", en: "Water", ta: "தண்ணீர்" },
   { key: "electricity", en: "Electricity", ta: "மின்சாரம்" },
@@ -76,7 +78,12 @@ export function categoryLabel(key: string | null | undefined): { en: string; ta:
 export function wardLabel(key: string | null | undefined): { en: string; ta: string } {
   if (!key) return { en: "No ward", ta: "வார்டு இல்லை" };
   const w = WARD_BY_KEY.get(key as WardKey);
-  return w ? { en: w.en, ta: w.ta } : { en: key, ta: key };
+  if (w) return { en: w.en, ta: w.ta };
+  // Locality auto-detect writes gazetteer ids (e.g. "kolivakkam") into the ward
+  // column; resolve those to their bilingual names for the dashboard.
+  const loc = localityById(key);
+  if (loc) return { en: loc.en, ta: loc.ta };
+  return { en: key, ta: key };
 }
 
 // Status labels + a tone key the UI maps to a colour. Tamil included because
