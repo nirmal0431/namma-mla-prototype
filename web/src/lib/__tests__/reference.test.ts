@@ -45,8 +45,9 @@ describe("wardLabel", () => {
     }
   });
 
-  it("falls back to 'No ward' for null", () => {
-    expect(wardLabel(null).en).toBe("No ward");
+  it("falls back to 'No locality' for null", () => {
+    expect(wardLabel(null).en).toBe("No locality");
+    expect(wardLabel(null).ta).toBe("பகுதி இல்லை");
   });
 });
 

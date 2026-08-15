@@ -332,10 +332,17 @@ async function createGrievance(citizenId: string, msg: NormalizedInbound): Promi
   });
 
   // Confirmation goes out now — before transcription — within the 10s target.
-  await sendText(msg.from, t.confirmation(referenceCode), {
-    templateKey: "confirmation",
-    ticketId,
-  });
+  // If a locality question is about to follow (fallback on, locality not yet
+  // known), send the SHORT receipt and let the closing message carry the
+  // "forward to check status" line, so the last bubble is the forwardable one.
+  // For voice, locality is decided post-ASR, so treat a null ward as "will ask"
+  // whenever the fallback is on. Text/photo know their ward here.
+  const willAskLocality = localityFallbackEnabled() && ward === null;
+  await sendText(
+    msg.from,
+    willAskLocality ? t.confirmationShort(referenceCode) : t.confirmation(referenceCode),
+    { templateKey: willAskLocality ? "confirmation_short" : "confirmation", ticketId },
+  );
 
   // Voice defers dedup until after ASR, when its category is actually known.
   if (msg.kind === "voice") {
@@ -417,8 +424,19 @@ async function transcribeVoiceTicket(
   if (isEmergency(tr.transcript)) {
     await sendText(msg.from, t.emergencyNotice(), { templateKey: "emergency_notice" });
   } else if (ticket) {
-    // No locality recognised in the transcript -> ask (locality-on-tap fallback).
-    await askLocalityIfNeeded(msg.from, ticket.citizenId, ticketId, ward);
+    if (localityFallbackEnabled() && ward !== null) {
+      // Locality auto-detected post-ASR: the fast receipt was the SHORT variant
+      // (we didn't know the locality yet), so close with the forward-to-check
+      // line now. (ward === null -> we ask instead; localitySaved closes it.
+      // Fallback off -> the full receipt already carried the line.)
+      await sendText(msg.from, t.statusCheckHint(referenceCode), {
+        templateKey: "status_check_hint",
+        ticketId,
+      });
+    } else {
+      // No locality recognised in the transcript -> ask (locality-on-tap fallback).
+      await askLocalityIfNeeded(msg.from, ticket.citizenId, ticketId, ward);
+    }
   }
 
   return {
@@ -531,7 +549,7 @@ async function setLocalityOnTicket(
   if (singleton) await dedupTicket(ticketId); // may fold into the warded cluster
 
   const loc = localityById(localityId);
-  await sendText(to, t.localitySaved(loc?.ta ?? localityId), {
+  await sendText(to, t.localitySaved(loc?.ta ?? localityId, ticket.referenceCode), {
     templateKey: "locality_saved",
     ticketId,
   });

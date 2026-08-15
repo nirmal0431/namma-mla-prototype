@@ -9,7 +9,9 @@
 
 export type TemplateKey =
   | "greeting" // first contact, explains what the number does
-  | "confirmation" // receipt + ticket ID, sent within 10s
+  | "confirmation" // receipt + ticket ID + forward-to-check, sent within 10s (no locality Q follows)
+  | "confirmation_short" // fast receipt + ticket ID only, when a locality Q follows
+  | "status_check_hint" // closing forward-to-check line when the receipt was the short variant
   | "unsupported_media" // only text and voice are supported
   | "follow_up_attached" // a quick follow-up was added to the same ticket
   | "status_update" // auto-sent when staff change the Issue status
@@ -51,6 +53,26 @@ export function greeting(): string {
 export function confirmation(referenceCode: string): string {
   return [
     `உங்கள் புகார் பதிவாகிவிட்டது.`,
+    `உங்கள் எண்: ${referenceCode}`,
+    `நிலையை அறிய, இந்தச் செய்தியையே எங்களுக்குத் திருப்பி அனுப்புங்கள் (forward).`,
+  ].join("\n");
+}
+
+// Short receipt used when a locality question is about to follow: reassurance +
+// number only, WITHOUT the "forward to check status" line. That instruction rides
+// on the CLOSING message instead (localitySaved / statusCheckHint), so the last
+// thing the citizen keeps in the thread is the forwardable, actionable one — not
+// a dead-end "locality noted" bubble with no code on it.
+export function confirmationShort(referenceCode: string): string {
+  return [`உங்கள் புகார் பதிவாகிவிட்டது.`, `உங்கள் எண்: ${referenceCode}`].join("\n");
+}
+
+// Closing status-check instruction, sent as the LAST message when the fast
+// receipt was the short (no-forward) variant but no locality question followed —
+// e.g. a voice note whose locality we auto-detected post-ASR. Carries the code so
+// forwarding THIS message checks status.
+export function statusCheckHint(referenceCode: string): string {
+  return [
     `உங்கள் எண்: ${referenceCode}`,
     `நிலையை அறிய, இந்தச் செய்தியையே எங்களுக்குத் திருப்பி அனுப்புங்கள் (forward).`,
   ].join("\n");
@@ -221,9 +243,16 @@ export function localityChoose(): string {
   return "கீழே உள்ள பட்டியலில் உங்கள் பகுதியைத் தேர்ந்தெடுக்கவும்:";
 }
 
-// Locality recorded on the ticket. Names it back so she knows it registered.
-export function localitySaved(localityTa: string): string {
-  return `உங்கள் பகுதி பதிவு செய்யப்பட்டது: ${localityTa}.`;
+// Locality recorded on the ticket — the CLOSING message. Names the locality back,
+// then restates the ticket number + the "forward to check status" instruction, so
+// this last bubble is the one the citizen forwards later (parseReferenceCode reads
+// the code out of it).
+export function localitySaved(localityTa: string, referenceCode: string): string {
+  return [
+    `உங்கள் பகுதி பதிவு செய்யப்பட்டது: ${localityTa}.`,
+    `உங்கள் எண்: ${referenceCode}`,
+    `நிலையை அறிய, இந்தச் செய்தியையே எங்களுக்குத் திருப்பி அனுப்புங்கள் (forward).`,
+  ].join("\n");
 }
 
 // Typed name matched nothing; staff will set the locality by hand.

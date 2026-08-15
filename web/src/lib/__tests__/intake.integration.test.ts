@@ -193,6 +193,24 @@ describe("handleInbound — locality fallback (LOCALITY_FALLBACK on)", () => {
     const ticket = await ticketByCode(out.referenceCode);
     expect(await outboundByTemplate("locality_ask")).toHaveLength(1);
     expect((await citizenByPhone(P)).awaitingLocalityTicketId).toBe(ticket.id);
+    // Receipt is the SHORT variant (no "forward to check" line) — that line moves
+    // to the closing message so the last bubble is the forwardable one.
+    expect(await outboundByTemplate("confirmation_short")).toHaveLength(1);
+    expect(await outboundByTemplate("confirmation")).toHaveLength(0);
+    const [receipt] = await outboundByTemplate("confirmation_short");
+    expect(receipt.renderedBody).not.toContain("forward");
+  });
+
+  it("auto-detected locality uses the full receipt and does not ask", async () => {
+    vi.stubEnv("LOCALITY_FALLBACK", "1");
+    const out = await handleInbound(textMsg(P, "கோலிவாக்கம் தண்ணீர் வரலை"));
+    if (out.action !== "created") throw new Error("unreachable");
+    expect((await ticketByCode(out.referenceCode)).ward).toBe("kolivakkam");
+    // full receipt (carries the forward line, is the last message), no question
+    const [receipt] = await outboundByTemplate("confirmation");
+    expect(receipt.renderedBody).toContain("forward");
+    expect(await outboundByTemplate("confirmation_short")).toHaveLength(0);
+    expect(await outboundByTemplate("locality_ask")).toHaveLength(0);
   });
 
   it("resolves a typed answer: sets ward on ticket+issue, confirms, clears awaiting", async () => {
@@ -207,7 +225,11 @@ describe("handleInbound — locality fallback (LOCALITY_FALLBACK on)", () => {
     expect(ticket.ward).toBe("kolivakkam");
     const [issue] = await allIssues();
     expect(issue.ward).toBe("kolivakkam");
-    expect(await outboundByTemplate("locality_saved")).toHaveLength(1);
+    // The closer carries the ticket code + the forward-to-check instruction, so
+    // this last message is the one the citizen forwards to check status.
+    const [saved] = await outboundByTemplate("locality_saved");
+    expect(saved.renderedBody).toContain(created.referenceCode);
+    expect(saved.renderedBody).toContain("forward");
     expect((await citizenByPhone(P)).awaitingLocalityTicketId).toBeNull();
   });
 
