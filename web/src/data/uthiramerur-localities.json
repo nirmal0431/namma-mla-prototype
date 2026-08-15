@@ -1,0 +1,1254 @@
+{
+  "constituency": {
+    "name": "Uthiramerur",
+    "en": "Uthiramerur",
+    "ta": "உத்திரமேரூர்",
+    "acNumber": 36,
+    "district": "Kancheepuram",
+    "state": "Tamil Nadu"
+  },
+  "localityTerm": {
+    "en": "Locality",
+    "ta": "பகுதி"
+  },
+  "meta": {
+    "generated": "2026-08-15",
+    "count": 130,
+    "source": "TN036_Uthiramerur_2026_Assembly_Locality.xlsx (2026 booth data)",
+    "notes": "Village-level localities cleaned from booth-level polling data; streets rolled up to parent village; spelling/OCR variants merged (user-confirmed); Tamil user-verified. Zones are a booth-sequence draft for dashboard grouping only, not a citizen drill-down. 'aliases' are romanized spelling variants seen in the source, for fuzzy matching against ASR transcripts / typed text. Missing Tamil = fill before production.",
+    "spansTaluks": [
+      "Uthiramerur",
+      "Kanchipuram",
+      "Walajabad"
+    ]
+  },
+  "localities": [
+    {
+      "id": "aasur",
+      "en": "Aasur",
+      "ta": "ஆசூர்",
+      "zone": "Z5",
+      "zoneAnchorEn": "Kalakkattur",
+      "boothCount": 3,
+      "aliases": []
+    },
+    {
+      "id": "adavapakkam",
+      "en": "Adavapakkam",
+      "ta": "அடவப்பாக்கம்",
+      "zone": "Z5",
+      "zoneAnchorEn": "Kalakkattur",
+      "boothCount": 2,
+      "aliases": [
+        "Adavapakkm",
+        "Adhavapakkam"
+      ]
+    },
+    {
+      "id": "agaram",
+      "en": "Agaram",
+      "ta": "அகரம்",
+      "zone": "Z3",
+      "zoneAnchorEn": "Kunnavakkam",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "agaram-duli",
+      "en": "Agaram Duli",
+      "ta": "அகரம் துளி",
+      "zone": "Z8",
+      "zoneAnchorEn": "Uthiramerur",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "aimichcheri",
+      "en": "Aimichcheri",
+      "ta": "ஐமிச்சேரி",
+      "zone": "Z3",
+      "zoneAnchorEn": "Kunnavakkam",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "alapakkam",
+      "en": "Alapakkam",
+      "ta": "ஆலப்பாக்கம்",
+      "zone": "Z3",
+      "zoneAnchorEn": "Kunnavakkam",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "ammaiyappanallur",
+      "en": "Ammaiyappanallur",
+      "ta": "அம்மையப்பநல்லூர்",
+      "zone": "Z7",
+      "zoneAnchorEn": "Manampathy",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "anambakkam",
+      "en": "Anambakkam",
+      "ta": "ஆனம்பாக்கம்",
+      "zone": "Z11",
+      "zoneAnchorEn": "Anambakkam",
+      "boothCount": 3,
+      "aliases": [
+        "Aanampakkam"
+      ]
+    },
+    {
+      "id": "angampakkam",
+      "en": "Angampakkam",
+      "ta": "அங்கம்பாக்கம்",
+      "zone": "Z4",
+      "zoneAnchorEn": "Walajabad",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "annathur",
+      "en": "Annathur",
+      "ta": "அன்னாத்தூர்",
+      "zone": "Z12",
+      "zoneAnchorEn": "Salavakkam",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "anumanthamandalam",
+      "en": "Anumanthamandalam",
+      "ta": "அனுமந்தமண்டலம்",
+      "zone": "Z6",
+      "zoneAnchorEn": "Perunagar",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "arapakkam",
+      "en": "Arapakkam",
+      "ta": "அரப்பாக்கம்",
+      "zone": "Z5",
+      "zoneAnchorEn": "Kalakkattur",
+      "boothCount": 3,
+      "aliases": []
+    },
+    {
+      "id": "arasanimangalam",
+      "en": "Arasanimangalam",
+      "ta": "அரசநிமங்கலம்",
+      "zone": "Z7",
+      "zoneAnchorEn": "Manampathy",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "arumpuliyur",
+      "en": "Arumpuliyur",
+      "ta": "அரும்புலியூர்",
+      "zone": "Z10",
+      "zoneAnchorEn": "Arumpuliyur",
+      "boothCount": 5,
+      "aliases": []
+    },
+    {
+      "id": "athiyur-melthuli",
+      "en": "Athiyur Melthuli",
+      "ta": "அத்தியூர் மேல்துளி",
+      "zone": "Z8",
+      "zoneAnchorEn": "Uthiramerur",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "avalur",
+      "en": "Avalur",
+      "ta": "ஆவலூர்",
+      "zone": "Z4",
+      "zoneAnchorEn": "Walajabad",
+      "boothCount": 5,
+      "aliases": []
+    },
+    {
+      "id": "azhisoor",
+      "en": "Azhisoor",
+      "ta": "அழிசூர்",
+      "zone": "Z6",
+      "zoneAnchorEn": "Perunagar",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "chinna-iyyankulam",
+      "en": "Chinna Iyyankulam",
+      "ta": "சின்ன ஐயங்குளம்",
+      "zone": "Z1",
+      "zoneAnchorEn": "Kancheepuram",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "chinnalampadi",
+      "en": "Chinnalampadi",
+      "ta": "சின்னலம்பாடி",
+      "zone": "Z11",
+      "zoneAnchorEn": "Anambakkam",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "chinnivakkam",
+      "en": "Chinnivakkam",
+      "ta": "சின்னிவாக்கம்",
+      "zone": "Z3",
+      "zoneAnchorEn": "Kunnavakkam",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "devariyampakkam",
+      "en": "Devariyampakkam",
+      "ta": "தேவரியம்பாக்கம்",
+      "zone": "Z4",
+      "zoneAnchorEn": "Walajabad",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "edaiyampudur",
+      "en": "Edaiyampudur",
+      "ta": "எடையம்புதூர்",
+      "zone": "Z12",
+      "zoneAnchorEn": "Salavakkam",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "edamichi",
+      "en": "Edamichi",
+      "ta": "எடமிச்சி",
+      "zone": "Z11",
+      "zoneAnchorEn": "Anambakkam",
+      "boothCount": 2,
+      "aliases": [
+        "Eadamichi"
+      ]
+    },
+    {
+      "id": "ekanampettai",
+      "en": "Ekanampettai",
+      "ta": "ஏகனம்பேட்டை",
+      "zone": "Z2",
+      "zoneAnchorEn": "Thimmarasampettai",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "elaiyanar-velur",
+      "en": "Elaiyanar Velur",
+      "ta": "எலையனார் வேலூர்",
+      "zone": "Z5",
+      "zoneAnchorEn": "Kalakkattur",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "elanagar",
+      "en": "Elanagar",
+      "ta": "இளநகர்",
+      "zone": "Z6",
+      "zoneAnchorEn": "Perunagar",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "gurumancherry",
+      "en": "Gurumancherry",
+      "ta": "குருமஞ்சேரி",
+      "zone": "Z10",
+      "zoneAnchorEn": "Arumpuliyur",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "iyyampetti",
+      "en": "Iyyampetti",
+      "ta": "ஐயம்பேட்டி",
+      "zone": "Z1",
+      "zoneAnchorEn": "Kancheepuram",
+      "boothCount": 5,
+      "aliases": []
+    },
+    {
+      "id": "iyyangarkulam",
+      "en": "Iyyangarkulam",
+      "ta": "ஐயங்கார்குளம்",
+      "zone": "Z1",
+      "zoneAnchorEn": "Kancheepuram",
+      "boothCount": 5,
+      "aliases": []
+    },
+    {
+      "id": "iyyanpattai",
+      "en": "Iyyanpattai",
+      "ta": "ஐயன்பட்டை",
+      "zone": "Z1",
+      "zoneAnchorEn": "Kancheepuram",
+      "boothCount": 4,
+      "aliases": []
+    },
+    {
+      "id": "kadalmangalam",
+      "en": "Kadalmangalam",
+      "ta": "கடல்மங்கலம்",
+      "zone": "Z9",
+      "zoneAnchorEn": "Kaliyampoondi",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "kalakkattur",
+      "en": "Kalakkattur",
+      "ta": "கலக்கத்தூர்",
+      "zone": "Z5",
+      "zoneAnchorEn": "Kalakkattur",
+      "boothCount": 6,
+      "aliases": [
+        "Kalakkatur"
+      ]
+    },
+    {
+      "id": "kaliyampoondi",
+      "en": "Kaliyampoondi",
+      "ta": "காளியம்பூண்டி",
+      "zone": "Z9",
+      "zoneAnchorEn": "Kaliyampoondi",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "kaliyapettai",
+      "en": "Kaliyapettai",
+      "ta": "காளியப்பேட்டை",
+      "zone": "Z10",
+      "zoneAnchorEn": "Arumpuliyur",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "kalur",
+      "en": "Kalur",
+      "ta": "காளூர்",
+      "zone": "Z5",
+      "zoneAnchorEn": "Kalakkattur",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "kammalampoondi",
+      "en": "Kammalampoondi",
+      "ta": "கம்மாளம்பூண்டி",
+      "zone": "Z8",
+      "zoneAnchorEn": "Uthiramerur",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "kamparajapuram",
+      "en": "Kamparajapuram",
+      "ta": "கம்பராஜபுரம்",
+      "zone": "Z5",
+      "zoneAnchorEn": "Kalakkattur",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "kancheepuram",
+      "en": "Kancheepuram",
+      "ta": "காஞ்சிபுரம்",
+      "zone": "Z1",
+      "zoneAnchorEn": "Kancheepuram",
+      "boothCount": 30,
+      "aliases": []
+    },
+    {
+      "id": "karanai",
+      "en": "Karanai",
+      "ta": "காரணை",
+      "zone": "Z7",
+      "zoneAnchorEn": "Manampathy",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "kariyamangalam",
+      "en": "Kariyamangalam",
+      "ta": "காரியமங்கலம்",
+      "zone": "Z8",
+      "zoneAnchorEn": "Uthiramerur",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "karuveppampoondi",
+      "en": "Karuveppampoondi",
+      "ta": "கருவேப்பம்பூண்டி",
+      "zone": "Z6",
+      "zoneAnchorEn": "Perunagar",
+      "boothCount": 2,
+      "aliases": [
+        "Karruveppampoondi",
+        "Karuveppam Poondi",
+        "Karuveppampondi",
+        "Karuveppampoodi"
+      ]
+    },
+    {
+      "id": "kattankulam",
+      "en": "Kattankulam",
+      "ta": "கட்டான்குளம்",
+      "zone": "Z11",
+      "zoneAnchorEn": "Anambakkam",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "kattavakkam",
+      "en": "Kattavakkam",
+      "ta": "கட்டவாக்கம்",
+      "zone": "Z3",
+      "zoneAnchorEn": "Kunnavakkam",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "kattiyampanthal",
+      "en": "Kattiyampanthal",
+      "ta": "கட்டியம்பந்தல்",
+      "zone": "Z8",
+      "zoneAnchorEn": "Uthiramerur",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "kattukkollai",
+      "en": "Kattukkollai",
+      "ta": "காட்டுக்கொல்லை",
+      "zone": "Z9",
+      "zoneAnchorEn": "Kaliyampoondi",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "kattupakkam",
+      "en": "Kattupakkam",
+      "ta": "காட்டுப்பாக்கம்",
+      "zone": "Z7",
+      "zoneAnchorEn": "Manampathy",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "kavampair",
+      "en": "Kavampair",
+      "ta": "காவம்பேர்",
+      "zone": "Z9",
+      "zoneAnchorEn": "Kaliyampoondi",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "kavanthandalam",
+      "en": "Kavanthandalam",
+      "ta": "காவந்தண்டலம்",
+      "zone": "Z5",
+      "zoneAnchorEn": "Kalakkattur",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "kavanur-puducheri",
+      "en": "Kavanur Puducheri",
+      "ta": "காவனூர் புதுச்சேரி",
+      "zone": "Z8",
+      "zoneAnchorEn": "Uthiramerur",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "kavithandalam",
+      "en": "Kavithandalam",
+      "ta": "கவிதண்டலம்",
+      "zone": "Z11",
+      "zoneAnchorEn": "Anambakkam",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "keezhperamanallur",
+      "en": "Keezhperamanallur",
+      "ta": "கீழ்பெரமநல்லூர்",
+      "zone": "Z5",
+      "zoneAnchorEn": "Kalakkattur",
+      "boothCount": 2,
+      "aliases": [
+        "Keezhperamanallur Keezhandai"
+      ]
+    },
+    {
+      "id": "kilakkadi",
+      "en": "Kilakkadi",
+      "ta": "கிழக்காடி",
+      "zone": "Z12",
+      "zoneAnchorEn": "Salavakkam",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "kithiripettai",
+      "en": "Kithiripettai",
+      "ta": "கித்திரிப்பேட்டை",
+      "zone": "Z2",
+      "zoneAnchorEn": "Thimmarasampettai",
+      "boothCount": 2,
+      "aliases": [
+        "Kithiripattai"
+      ]
+    },
+    {
+      "id": "kizhotivakkam",
+      "en": "Kizhotivakkam",
+      "ta": "கிழோட்டிவாக்கம்",
+      "zone": "Z2",
+      "zoneAnchorEn": "Thimmarasampettai",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "kolivakkam",
+      "en": "Kolivakkam",
+      "ta": "கோலிவாக்கம்",
+      "zone": "Z1",
+      "zoneAnchorEn": "Kancheepuram",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "kunnavakkam",
+      "en": "Kunnavakkam",
+      "ta": "குன்னவாக்கம்",
+      "zone": "Z3",
+      "zoneAnchorEn": "Kunnavakkam",
+      "boothCount": 4,
+      "aliases": []
+    },
+    {
+      "id": "madur",
+      "en": "Madur",
+      "ta": "மாதூர்",
+      "zone": "Z10",
+      "zoneAnchorEn": "Arumpuliyur",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "magaral",
+      "en": "Magaral",
+      "ta": "மகரல்",
+      "zone": "Z5",
+      "zoneAnchorEn": "Kalakkattur",
+      "boothCount": 3,
+      "aliases": [
+        "Mgaral"
+      ]
+    },
+    {
+      "id": "malaiyankulam",
+      "en": "Malaiyankulam",
+      "ta": "மலையன்குளம்",
+      "zone": "Z9",
+      "zoneAnchorEn": "Kaliyampoondi",
+      "boothCount": 2,
+      "aliases": [
+        "Malaiyangulam"
+      ]
+    },
+    {
+      "id": "manampathi-kandigai",
+      "en": "Manampathi Kandigai",
+      "ta": "மணம்பத்தி கண்டிகை",
+      "zone": "Z6",
+      "zoneAnchorEn": "Perunagar",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "manampathy",
+      "en": "Manampathy",
+      "ta": "மணம்பத்தி",
+      "zone": "Z7",
+      "zoneAnchorEn": "Manampathy",
+      "boothCount": 4,
+      "aliases": [
+        "Manakpathi",
+        "Manampathi",
+        "Manapathi"
+      ]
+    },
+    {
+      "id": "marudham",
+      "en": "Marudham",
+      "ta": "மருதம்",
+      "zone": "Z3",
+      "zoneAnchorEn": "Kunnavakkam",
+      "boothCount": 3,
+      "aliases": []
+    },
+    {
+      "id": "maruthuvampadi",
+      "en": "Maruthuvampadi",
+      "ta": "மருத்துவம்பாடி",
+      "zone": "Z9",
+      "zoneAnchorEn": "Kaliyampoondi",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "melpakkam",
+      "en": "Melpakkam",
+      "ta": "மேல்பாக்கம்",
+      "zone": "Z6",
+      "zoneAnchorEn": "Perunagar",
+      "boothCount": 1,
+      "aliases": [
+        "Melpaakkam"
+      ]
+    },
+    {
+      "id": "menallur",
+      "en": "Menallur",
+      "ta": "மேனல்லூர்",
+      "zone": "Z7",
+      "zoneAnchorEn": "Manampathy",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "muthiyalpettai",
+      "en": "Muthiyalpettai",
+      "ta": "முத்தியல்பேட்டை",
+      "zone": "Z1",
+      "zoneAnchorEn": "Kancheepuram",
+      "boothCount": 5,
+      "aliases": [
+        "Muthiyalpetai"
+      ]
+    },
+    {
+      "id": "nanchipuram",
+      "en": "Nanchipuram",
+      "ta": "நஞ்சிபுரம்",
+      "zone": "Z8",
+      "zoneAnchorEn": "Uthiramerur",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "nathanallur",
+      "en": "Nathanallur",
+      "ta": "நாதநல்லூர்",
+      "zone": "Z4",
+      "zoneAnchorEn": "Walajabad",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "nayakkankuppam",
+      "en": "Nayakkankuppam",
+      "ta": "நாயக்கன்குப்பம்",
+      "zone": "Z3",
+      "zoneAnchorEn": "Kunnavakkam",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "nayakkanpattai",
+      "en": "Nayakkanpattai",
+      "ta": "நாயக்கன்பட்டை",
+      "zone": "Z2",
+      "zoneAnchorEn": "Thimmarasampettai",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "neiyadupakkam",
+      "en": "Neiyadupakkam",
+      "ta": "நெய்யாடுபாக்கம்",
+      "zone": "Z9",
+      "zoneAnchorEn": "Kaliyampoondi",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "olukarai",
+      "en": "Olukarai",
+      "ta": "ஒழுகரை",
+      "zone": "Z6",
+      "zoneAnchorEn": "Perunagar",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "orakkattupettai",
+      "en": "Orakkattupettai",
+      "ta": "ஒரக்காட்டுப்பேட்டை",
+      "zone": "Z10",
+      "zoneAnchorEn": "Arumpuliyur",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "ottanthangal",
+      "en": "Ottanthangal",
+      "ta": "ஒட்டந்தங்கல்",
+      "zone": "Z7",
+      "zoneAnchorEn": "Manampathy",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "ozhaiyur",
+      "en": "Ozhaiyur",
+      "ta": "ஒழையூர்",
+      "zone": "Z12",
+      "zoneAnchorEn": "Salavakkam",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "palayaseevaram",
+      "en": "Palayaseevaram",
+      "ta": "பழையசீவரம்",
+      "zone": "Z4",
+      "zoneAnchorEn": "Walajabad",
+      "boothCount": 7,
+      "aliases": [
+        "Pazhiyasevaram"
+      ]
+    },
+    {
+      "id": "paleswaram",
+      "en": "Paleswaram",
+      "ta": "பாலேஸ்வரம்",
+      "zone": "Z11",
+      "zoneAnchorEn": "Anambakkam",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "pazhaveri",
+      "en": "Pazhaveri",
+      "ta": "பழவேரி",
+      "zone": "Z10",
+      "zoneAnchorEn": "Arumpuliyur",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "pennalur",
+      "en": "Pennalur",
+      "ta": "பென்னலூர்",
+      "zone": "Z7",
+      "zoneAnchorEn": "Manampathy",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "perianatham",
+      "en": "Perianatham",
+      "ta": "பெரியநாதம்",
+      "zone": "Z5",
+      "zoneAnchorEn": "Kalakkattur",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "perunagar",
+      "en": "Perunagar",
+      "ta": "பெருநகர்",
+      "zone": "Z6",
+      "zoneAnchorEn": "Perunagar",
+      "boothCount": 6,
+      "aliases": [
+        "Perunagat"
+      ]
+    },
+    {
+      "id": "perunkozhi",
+      "en": "Perunkozhi",
+      "ta": "பெருங்கொழி",
+      "zone": "Z8",
+      "zoneAnchorEn": "Uthiramerur",
+      "boothCount": 2,
+      "aliases": [
+        "Perunkoli"
+      ]
+    },
+    {
+      "id": "pinayur",
+      "en": "Pinayur",
+      "ta": "பிணையூர்",
+      "zone": "Z10",
+      "zoneAnchorEn": "Arumpuliyur",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "poosivakkam",
+      "en": "Poosivakkam",
+      "ta": "பூசிவாக்கம்",
+      "zone": "Z2",
+      "zoneAnchorEn": "Thimmarasampettai",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "porpandal",
+      "en": "Porpandal",
+      "ta": "போர்பண்டல்",
+      "zone": "Z11",
+      "zoneAnchorEn": "Anambakkam",
+      "boothCount": 2,
+      "aliases": [
+        "Poorpandal"
+      ]
+    },
+    {
+      "id": "pulipakkam",
+      "en": "Pulipakkam",
+      "ta": "புலிப்பாக்கம்",
+      "zone": "Z12",
+      "zoneAnchorEn": "Salavakkam",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "pulivoy",
+      "en": "Pulivoy",
+      "ta": "புலிவாய்",
+      "zone": "Z6",
+      "zoneAnchorEn": "Perunagar",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "puliyampakkam",
+      "en": "Puliyampakkam",
+      "ta": "புலியம்பாக்கம்",
+      "zone": "Z4",
+      "zoneAnchorEn": "Walajabad",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "puliyur",
+      "en": "Puliyur",
+      "ta": "புலியூர்",
+      "zone": "Z8",
+      "zoneAnchorEn": "Uthiramerur",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "pullambakkam",
+      "en": "Pullambakkam",
+      "ta": "புல்லம்பாக்கம்",
+      "zone": "Z10",
+      "zoneAnchorEn": "Arumpuliyur",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "puthagaram",
+      "en": "Puthagaram",
+      "ta": "புத்தகரம்",
+      "zone": "Z2",
+      "zoneAnchorEn": "Thimmarasampettai",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "puthali",
+      "en": "Puthali",
+      "ta": "புத்தளி",
+      "zone": "Z9",
+      "zoneAnchorEn": "Kaliyampoondi",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "ravathanallur",
+      "en": "Ravathanallur",
+      "ta": "ரவதநல்லூர்",
+      "zone": "Z7",
+      "zoneAnchorEn": "Manampathy",
+      "boothCount": 4,
+      "aliases": [
+        "Ravathanallu"
+      ]
+    },
+    {
+      "id": "rettamangalam",
+      "en": "Rettamangalam",
+      "ta": "ரெட்டமங்கலம்",
+      "zone": "Z12",
+      "zoneAnchorEn": "Salavakkam",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "sadachivakkam",
+      "en": "Sadachivakkam",
+      "ta": "சதாசிவாக்கம்",
+      "zone": "Z12",
+      "zoneAnchorEn": "Salavakkam",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "salavakkam",
+      "en": "Salavakkam",
+      "ta": "சாலவாக்கம்",
+      "zone": "Z12",
+      "zoneAnchorEn": "Salavakkam",
+      "boothCount": 4,
+      "aliases": []
+    },
+    {
+      "id": "sathananchery",
+      "en": "Sathananchery",
+      "ta": "சத்தனஞ்சேரி",
+      "zone": "Z10",
+      "zoneAnchorEn": "Arumpuliyur",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "silampakkam",
+      "en": "Silampakkam",
+      "ta": "சிலம்பாக்கம்",
+      "zone": "Z6",
+      "zoneAnchorEn": "Perunagar",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "sirumaiyilur",
+      "en": "Sirumaiyilur",
+      "ta": "சிறுமையிலூர்",
+      "zone": "Z11",
+      "zoneAnchorEn": "Anambakkam",
+      "boothCount": 2,
+      "aliases": [
+        "Sirumaiyulur"
+      ]
+    },
+    {
+      "id": "sirupinayur",
+      "en": "Sirupinayur",
+      "ta": "சிறுபிணையூர்",
+      "zone": "Z12",
+      "zoneAnchorEn": "Salavakkam",
+      "boothCount": 3,
+      "aliases": []
+    },
+    {
+      "id": "siruthamur",
+      "en": "Siruthamur",
+      "ta": "சிறுதாமூர்",
+      "zone": "Z10",
+      "zoneAnchorEn": "Arumpuliyur",
+      "boothCount": 3,
+      "aliases": []
+    },
+    {
+      "id": "sithanakkavur",
+      "en": "Sithanakkavur",
+      "ta": "சித்தநக்காவூர்",
+      "zone": "Z11",
+      "zoneAnchorEn": "Anambakkam",
+      "boothCount": 2,
+      "aliases": [
+        "Chithanakkavoor"
+      ]
+    },
+    {
+      "id": "thalavarampoondi",
+      "en": "Thalavarampoondi",
+      "ta": "தலவரம்பூண்டி",
+      "zone": "Z8",
+      "zoneAnchorEn": "Uthiramerur",
+      "boothCount": 3,
+      "aliases": []
+    },
+    {
+      "id": "thambirankuttai",
+      "en": "Thambirankuttai",
+      "ta": "தம்பிரான்குட்டை",
+      "zone": "Z1",
+      "zoneAnchorEn": "Kancheepuram",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "thammanur",
+      "en": "Thammanur",
+      "ta": "தம்மனூர்",
+      "zone": "Z4",
+      "zoneAnchorEn": "Walajabad",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "thanampakkam",
+      "en": "Thanampakkam",
+      "ta": "தானம்பாக்கம்",
+      "zone": "Z1",
+      "zoneAnchorEn": "Kancheepuram",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "thandarai",
+      "en": "Thandarai",
+      "ta": "தண்டரை",
+      "zone": "Z7",
+      "zoneAnchorEn": "Manampathy",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "thanki",
+      "en": "Thanki",
+      "ta": "தாங்கி",
+      "zone": "Z2",
+      "zoneAnchorEn": "Thimmarasampettai",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "thenneri",
+      "en": "Thenneri",
+      "ta": "தென்னேரி",
+      "zone": "Z3",
+      "zoneAnchorEn": "Kunnavakkam",
+      "boothCount": 3,
+      "aliases": []
+    },
+    {
+      "id": "thimmaiyyanpettai",
+      "en": "Thimmaiyyanpettai",
+      "ta": "திம்மையன்பேட்டை",
+      "zone": "Z2",
+      "zoneAnchorEn": "Thimmarasampettai",
+      "boothCount": 3,
+      "aliases": []
+    },
+    {
+      "id": "thimmarasampettai",
+      "en": "Thimmarasampettai",
+      "ta": "திம்மராசம்பேட்டை",
+      "zone": "Z2",
+      "zoneAnchorEn": "Thimmarasampettai",
+      "boothCount": 4,
+      "aliases": [
+        "Thimmarajampettai",
+        "Thimmarajampetti",
+        "Thimmarasampattai"
+      ]
+    },
+    {
+      "id": "thinaiyampoondi",
+      "en": "Thinaiyampoondi",
+      "ta": "தினையம்பூண்டி",
+      "zone": "Z9",
+      "zoneAnchorEn": "Kaliyampoondi",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "thirumukkudal",
+      "en": "Thirumukkudal",
+      "ta": "திருமுக்கூடல்",
+      "zone": "Z10",
+      "zoneAnchorEn": "Arumpuliyur",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "thirupulivanam",
+      "en": "Thirupulivanam",
+      "ta": "திருப்புலிவனம்",
+      "zone": "Z9",
+      "zoneAnchorEn": "Kaliyampoondi",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "thiruvanaikkoil",
+      "en": "Thiruvanaikkoil",
+      "ta": "திருவானைக்கோயில்",
+      "zone": "Z11",
+      "zoneAnchorEn": "Anambakkam",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "thiruvankaranai",
+      "en": "Thiruvankaranai",
+      "ta": "திருவங்கரணை",
+      "zone": "Z3",
+      "zoneAnchorEn": "Kunnavakkam",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "thollazhi",
+      "en": "Thollazhi",
+      "ta": "தொள்ளழி",
+      "zone": "Z4",
+      "zoneAnchorEn": "Walajabad",
+      "boothCount": 1,
+      "aliases": [
+        "Tholazhi"
+      ]
+    },
+    {
+      "id": "thottanaval",
+      "en": "Thottanaval",
+      "ta": "தொட்டநாவல்",
+      "zone": "Z12",
+      "zoneAnchorEn": "Salavakkam",
+      "boothCount": 3,
+      "aliases": []
+    },
+    {
+      "id": "ullavur",
+      "en": "Ullavur",
+      "ta": "உள்ளவூர்",
+      "zone": "Z4",
+      "zoneAnchorEn": "Walajabad",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "uthiramerur",
+      "en": "Uthiramerur",
+      "ta": "உத்திரமேரூர்",
+      "zone": "Z8",
+      "zoneAnchorEn": "Uthiramerur",
+      "boothCount": 25,
+      "aliases": [
+        "Uhiramerur",
+        "Uthimerur"
+      ]
+    },
+    {
+      "id": "uthukkadu",
+      "en": "Uthukkadu",
+      "ta": "உத்துக்காடு",
+      "zone": "Z2",
+      "zoneAnchorEn": "Thimmarasampettai",
+      "boothCount": 3,
+      "aliases": [
+        "Utukkadu"
+      ]
+    },
+    {
+      "id": "vadathavur",
+      "en": "Vadathavur",
+      "ta": "வடதாவூர்",
+      "zone": "Z11",
+      "zoneAnchorEn": "Anambakkam",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "valathottam",
+      "en": "Valathottam",
+      "ta": "வளத்தோட்டம்",
+      "zone": "Z1",
+      "zoneAnchorEn": "Kancheepuram",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "varanavasi",
+      "en": "Varanavasi",
+      "ta": "வரணாவசி",
+      "zone": "Z3",
+      "zoneAnchorEn": "Kunnavakkam",
+      "boothCount": 3,
+      "aliases": []
+    },
+    {
+      "id": "vayalakkavur",
+      "en": "Vayalakkavur",
+      "ta": "வயலக்காவூர்",
+      "zone": "Z9",
+      "zoneAnchorEn": "Kaliyampoondi",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "velingapattarai",
+      "en": "Velingapattarai",
+      "ta": "வேலிங்கப்பட்டறை",
+      "zone": "Z1",
+      "zoneAnchorEn": "Kancheepuram",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "venpakkam",
+      "en": "Venpakkam",
+      "ta": "வெண்பாக்கம்",
+      "zone": "Z4",
+      "zoneAnchorEn": "Walajabad",
+      "boothCount": 1,
+      "aliases": []
+    },
+    {
+      "id": "villivalam",
+      "en": "Villivalam",
+      "ta": "வில்லிவளம்",
+      "zone": "Z2",
+      "zoneAnchorEn": "Thimmarasampettai",
+      "boothCount": 2,
+      "aliases": []
+    },
+    {
+      "id": "visoor",
+      "en": "Visoor",
+      "ta": "விசூர்",
+      "zone": "Z7",
+      "zoneAnchorEn": "Manampathy",
+      "boothCount": 2,
+      "aliases": [
+        "Vishoor"
+      ]
+    },
+    {
+      "id": "walajabad",
+      "en": "Walajabad",
+      "ta": "வாலாஜாபாத்",
+      "zone": "Z4",
+      "zoneAnchorEn": "Walajabad",
+      "boothCount": 15,
+      "aliases": []
+    }
+  ]
+}
