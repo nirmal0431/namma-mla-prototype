@@ -23,6 +23,7 @@
 
 import { GoogleGenAI } from "@google/genai";
 import { categorize, type Categorization } from "@/lib/categorize";
+import type { GrievanceFacts } from "@/db/schema";
 import {
   CATEGORY_KEYS,
   URGENCIES,
@@ -43,13 +44,6 @@ export interface SmartCategorization extends Categorization {
   summary: string | null; // one-line, Tamil first then English — staff triage aid
   facts: GrievanceFacts | null; // what / where / since-when / severity, best-effort
   source: "llm" | "keyword";
-}
-
-export interface GrievanceFacts {
-  what: string | null;
-  where: string | null;
-  sinceWhen: string | null;
-  severity: string | null;
 }
 
 const SYSTEM_INSTRUCTION = `You classify civic grievance messages sent by citizens to an Indian elected representative's office over WhatsApp. Messages are in Tamil, Tanglish (Tamil in Roman letters), English, or a mix, and may be rough voice-note transcriptions.

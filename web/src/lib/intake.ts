@@ -17,6 +17,7 @@
 import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import { citizens, issues, tickets, statusEvents, ticketAttachments, pendingIntakes } from "@/db/schema";
+import type { GrievanceFacts } from "@/db/schema";
 import { nextReferenceCode, parseReferenceCode } from "@/lib/reference-code";
 import { categorizeSmart } from "@/lib/categorize-llm";
 import { dedupTicket } from "@/lib/dedup";
@@ -311,6 +312,8 @@ interface GrievanceFields {
   imageCaption: string | null;
   category: string;
   urgency: string;
+  aiSummary: string | null; // semantic-intake summary; null on keyword fallback
+  aiFacts: GrievanceFacts | null; // semantic-intake extracted facts; null on fallback
   needsReview: boolean;
   truncated: boolean;
 }
@@ -389,6 +392,8 @@ async function prepareGrievance(msg: NormalizedInbound): Promise<PreparedGrievan
         imageCaption: null,
         category: cat.category,
         urgency: cat.urgency,
+        aiSummary: cat.summary,
+        aiFacts: cat.facts,
         needsReview,
         truncated,
       },
@@ -431,6 +436,8 @@ async function prepareGrievance(msg: NormalizedInbound): Promise<PreparedGrievan
       imageCaption: msg.kind === "image" ? (msg.text ?? null) : null,
       category: cat.category,
       urgency: cat.urgency,
+      aiSummary: cat.summary,
+      aiFacts: cat.facts,
       needsReview: bareImage,
       truncated: false,
     },
@@ -486,6 +493,8 @@ async function mintTicket(
         category: f.category,
         categorySource: "auto",
         urgency: f.urgency,
+        aiSummary: f.aiSummary,
+        aiFacts: f.aiFacts,
         status: "received",
         ward,
         needsReview: f.needsReview,
@@ -559,6 +568,8 @@ async function holdPendingIntake(
       imageCaption: f.imageCaption,
       category: f.category,
       urgency: f.urgency,
+      aiSummary: f.aiSummary,
+      aiFacts: f.aiFacts,
       needsReview: f.needsReview,
       truncated: f.truncated,
     })
@@ -712,6 +723,8 @@ function fieldsFromPending(pending: typeof pendingIntakes.$inferSelect): Grievan
     imageCaption: pending.imageCaption,
     category: pending.category,
     urgency: pending.urgency,
+    aiSummary: pending.aiSummary,
+    aiFacts: pending.aiFacts,
     needsReview: pending.needsReview,
     truncated: pending.truncated,
   };

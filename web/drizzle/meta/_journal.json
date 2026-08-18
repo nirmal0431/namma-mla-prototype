@@ -43,6 +43,13 @@
       "when": 1787056995390,
       "tag": "0005_steady_khan",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1787067686745,
+      "tag": "0006_minor_morlocks",
+      "breakpoints": true
     }
   ]
 }
