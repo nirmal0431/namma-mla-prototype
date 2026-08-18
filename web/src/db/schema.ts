@@ -195,6 +195,11 @@ export const pendingIntakes = pgTable(
     urgency: text("urgency").notNull().default("normal"),
     needsReview: boolean("needs_review").notNull().default(false),
     truncated: boolean("truncated").notNull().default(false),
+    // How many times the citizen has answered the locality question without a
+    // match. We re-offer the tap-list on each miss instead of giving up after one
+    // (a voice-first user needs several tries at a bare village name); after
+    // MAX_LOCATION_ATTEMPTS we hand the row to staff so they're not looped forever.
+    locationAttempts: integer("location_attempts").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("pending_intakes_citizen_idx").on(t.citizenId)],

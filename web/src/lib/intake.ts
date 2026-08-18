@@ -47,6 +47,14 @@ import type { NormalizedInbound } from "@/lib/whatsapp/types";
 // resolved/closed ticket is a NEW problem, not more detail on the old one.
 const OPEN_TICKET_STATUSES = ["received", "in_progress"] as const;
 
+// How many times a citizen may answer the locality question without a match before
+// we stop re-asking and hand the pending row to staff. A bare village name is the
+// hardest thing for voice ASR (live finding: Sarvam missed it 3× in a row), so we
+// re-offer the tap-list on each miss instead of giving up after one — but cap it
+// so a citizen who genuinely can't be located isn't looped forever (and can file a
+// different grievance again once released).
+const MAX_LOCATION_ATTEMPTS = 3;
+
 export type IntakeOutcome =
   | { action: "created"; referenceCode: string; category: string; urgency: string; needsReview: boolean; truncated: boolean; folded: boolean }
   | { action: "attached"; referenceCode: string }
@@ -561,21 +569,26 @@ async function holdPendingIntake(
     .where(eq(citizens.id, citizenId));
 
   // Smooth-onboarding B: ask locality as a TAP-OR-SPEAK interactive list, not a
-  // bare open question. Rows are the most likely villages (by booth count) plus an
-  // "my area isn't here" escape. Taps are optional — the citizen can still just
-  // SPEAK their village (voice-first); any spoken/typed answer, or the escape row,
-  // is read by handlePendingLocationAnswer. The greeting is folded into the body
-  // on first contact so a brand-new citizen gets one bubble, not two.
+  // bare open question. The greeting is folded into the body on first contact so a
+  // brand-new citizen gets one bubble, not two.
+  await sendLocalityList(from, t.localityFirstListBody(firstContact));
+  return { action: "pending_location" };
+}
+
+// Send the locality tap-list: the most likely villages (by booth count) + an
+// "my area isn't here" escape row. Taps are optional — the citizen can still just
+// SPEAK/type their village; any answer, or the escape row, is read by
+// handlePendingLocationAnswer. Reused for the first ask AND the re-ask on a miss.
+async function sendLocalityList(from: string, body: string): Promise<void> {
   await sendInteractiveList(from, {
     templateKey: "locality_ask_first",
-    body: t.localityFirstListBody(firstContact),
+    body,
     buttonText: "பகுதி தேர்வு",
     rows: [
       ...topLocalities(9).map((l) => ({ id: l.id, title: l.ta || l.en, description: l.en })),
       { id: LOCALITY_OTHER, title: t.localityOtherRowTitle() },
     ],
   });
-  return { action: "pending_location" };
 }
 
 // The brand-new citizen's reply to the first-time locality question: a tapped
@@ -642,7 +655,31 @@ async function handlePendingLocationAnswer(
     });
     return { action: "locality_choosing" };
   }
-  return giveUpPending(msg.from, citizen);
+  // No match at all. DON'T give up after one miss — re-offer the tap-list so the
+  // citizen can tap their village instead of fighting voice ASR on a proper noun
+  // (the live B-session finding). Only after MAX_LOCATION_ATTEMPTS misses do we
+  // hand the pending row to staff.
+  return retryOrGiveUp(msg.from, citizen, pending);
+}
+
+// A locality answer didn't match. Re-offer the tap-list (with an apology) and keep
+// waiting, unless the citizen has now missed MAX_LOCATION_ATTEMPTS times — then
+// stop re-asking and hand the pending row to staff (giveUpPending keeps the row).
+async function retryOrGiveUp(
+  from: string,
+  citizen: Citizen,
+  pending: typeof pendingIntakes.$inferSelect,
+): Promise<IntakeOutcome> {
+  const attempts = pending.locationAttempts + 1;
+  if (attempts >= MAX_LOCATION_ATTEMPTS) {
+    return giveUpPending(from, citizen);
+  }
+  await db
+    .update(pendingIntakes)
+    .set({ locationAttempts: attempts })
+    .where(eq(pendingIntakes.id, pending.id));
+  await sendLocalityList(from, t.localityRetry());
+  return { action: "locality_choosing" };
 }
 
 // Mint the located ticket from a held pending row (the TN is created now), then
