@@ -21,6 +21,31 @@ export const sarvamConfig = {
   model: process.env.SARVAM_MODEL ?? "saarika:v2",
 };
 
+// Semantic intake (A1). An LLM reads the raw Tamil/Tanglish/transcript and
+// returns a sharper category + urgency (plus a summary and extracted facts we
+// don't persist yet) than the keyword matcher can. Provider-agnostic behind
+// categorizeSmart(): Gemini for the prototype, Claude planned for the real
+// version — only geminiConfig + the client call change. gemini-3.1-flash-lite
+// is the current stable cost floor (~$0.30 / 1000 messages); 2.5-flash-lite is
+// fractionally cheaper but retires 16 Oct 2026, so we don't build on it.
+// Model is fine to capture at load; the API key is read at call time (see
+// geminiApiKey / intakeLlmEnabled) so tests and the simulator can toggle it,
+// matching the demoAllowlist convention below.
+export const geminiConfig = {
+  model: process.env.INTAKE_LLM_MODEL ?? "gemini-3.1-flash-lite",
+};
+
+export function geminiApiKey(): string {
+  return process.env.GEMINI_API_KEY ?? "";
+}
+
+// How long we wait on the classifier before giving up and falling back to the
+// keyword matcher. The citizen already has their TN receipt by the time this
+// runs (it's on the dedup seam, post-confirmation), so a slow model delays only
+// the dashboard category, never the reply — but we still cap it so a hung
+// request can't wedge intake.
+export const INTAKE_LLM_TIMEOUT_MS = 8000;
+
 // True when we can actually call Meta's send API. Missing token => offline: we
 // log the outbound message to the DB instead of sending it.
 export function whatsappLive(): boolean {
@@ -99,4 +124,12 @@ export function isDemoTester(phone: string): boolean {
 // time so tests can toggle it. Set LOCALITY_FALLBACK=1 to enable.
 export function localityFallbackEnabled(): boolean {
   return process.env.LOCALITY_FALLBACK === "1";
+}
+
+// Semantic intake gate. OFF by default so the offline simulator and the unit
+// tests never touch the network — the keyword categorise() runs exactly as
+// before. Turned on (INTAKE_LLM=1, with a real GEMINI_API_KEY) for a live
+// deployment. Read at call time so tests can toggle it.
+export function intakeLlmEnabled(): boolean {
+  return process.env.INTAKE_LLM === "1" && Boolean(geminiApiKey());
 }

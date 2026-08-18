@@ -18,7 +18,7 @@ import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import { citizens, issues, tickets, statusEvents, ticketAttachments, pendingIntakes } from "@/db/schema";
 import { nextReferenceCode, parseReferenceCode } from "@/lib/reference-code";
-import { categorize } from "@/lib/categorize";
+import { categorizeSmart } from "@/lib/categorize-llm";
 import { dedupTicket } from "@/lib/dedup";
 import { classifyInbound, isEmergency } from "@/lib/safety";
 import { transcribe } from "@/lib/asr/sarvam";
@@ -373,7 +373,7 @@ async function prepareGrievance(msg: NormalizedInbound): Promise<PreparedGrievan
     const truncated = (msg.media?.durationSeconds ?? 0) > MAX_VOICE_SECONDS;
     const audio = await fetchAndStoreAudio(msg.media!.id, "voice");
     const tr = await transcribe(audio, msg.simulated);
-    const cat = categorize(tr.transcript);
+    const cat = await categorizeSmart(tr.transcript);
     const needsReview = tr.confidence < NEEDS_REVIEW_THRESHOLD || truncated;
     return {
       fields: {
@@ -401,7 +401,7 @@ async function prepareGrievance(msg: NormalizedInbound): Promise<PreparedGrievan
   // it lands as an "Other" needs-review row; a captioned photo behaves like text.
   const body = msg.text ?? "";
   const bareImage = msg.kind === "image" && !body.trim();
-  const cat = categorize(body);
+  const cat = await categorizeSmart(body);
 
   let imageStorageUrl: string | null = null;
   let imageMime: string | null = null;
