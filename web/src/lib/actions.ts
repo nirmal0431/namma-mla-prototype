@@ -15,6 +15,7 @@ import { applyIssueStatus } from "@/lib/status";
 import { sendText } from "@/lib/whatsapp/client";
 import { cannedReply, isCannedReplyKey } from "@/lib/templates";
 import { localityById } from "@/lib/locality";
+import { convertPendingIntake } from "@/lib/intake";
 
 async function requireAuth() {
   if (!(await isAuthed())) throw new Error("Not authorised");
@@ -55,6 +56,21 @@ export async function setIssueLocality(
   });
   revalidatePath("/");
   return { ok: true };
+}
+
+// --- Locate a pending intake ---------------------------------------------
+// Locality-first ticketing: staff assign a locality to a grievance held pending
+// (a brand-new citizen who never told us their area), which MINTS the located
+// ticket and finally sends the citizen their TN. Validated + auth-guarded like
+// every mutation; the minting itself lives in intake.ts (one code path).
+export async function locatePendingIntake(
+  pendingId: string,
+  localityId: string,
+): Promise<{ ok: boolean; referenceCode?: string; error?: string }> {
+  await requireAuth();
+  const res = await convertPendingIntake(pendingId, localityId);
+  if (res.ok) revalidatePath("/");
+  return res;
 }
 
 // --- Merge ---------------------------------------------------------------

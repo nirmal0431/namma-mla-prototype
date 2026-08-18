@@ -12,6 +12,7 @@ import {
   citizens,
   ticketAttachments,
   statusEvents,
+  pendingIntakes,
 } from "@/db/schema";
 
 export type AttachmentRow = typeof ticketAttachments.$inferSelect;
@@ -82,6 +83,46 @@ export async function listIssues(): Promise<IssueWithTickets[]> {
   };
   withTickets.sort(urgentFirstOldestFirst);
   return withTickets;
+}
+
+// --- Pending-location queue ----------------------------------------------
+// Locality-first ticketing: grievances held pending a location (no ticket, no TN
+// yet) because a brand-new citizen never told us their area. Staff locate these
+// from the dashboard, which mints the ticket. Oldest-first — the longest-waiting
+// citizen is served first. Almost always empty (most citizens answer, or reuse
+// covers them), so the surface stays invisible until it's needed.
+export type PendingIntakeRow = {
+  id: string;
+  kind: string;
+  text: string; // typed body / transcript / a photo-only marker
+  category: string;
+  phoneE164: string | null;
+  createdAt: Date;
+};
+
+export async function listPendingIntakes(): Promise<PendingIntakeRow[]> {
+  const rows = await db
+    .select({
+      id: pendingIntakes.id,
+      kind: pendingIntakes.kind,
+      rawText: pendingIntakes.rawText,
+      transcript: pendingIntakes.transcript,
+      category: pendingIntakes.category,
+      createdAt: pendingIntakes.createdAt,
+      phoneE164: citizens.phoneE164,
+    })
+    .from(pendingIntakes)
+    .leftJoin(citizens, eq(pendingIntakes.citizenId, citizens.id))
+    .orderBy(asc(pendingIntakes.createdAt));
+
+  return rows.map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    text: r.transcript || r.rawText || (r.kind === "image" ? "Photo (no caption)" : "Voice note"),
+    category: r.category,
+    phoneE164: r.phoneE164,
+    createdAt: r.createdAt,
+  }));
 }
 
 // --- Office intelligence (private, office-only) --------------------------

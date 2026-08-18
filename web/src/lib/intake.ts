@@ -16,7 +16,7 @@
 
 import { and, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
-import { citizens, issues, tickets, statusEvents, ticketAttachments } from "@/db/schema";
+import { citizens, issues, tickets, statusEvents, ticketAttachments, pendingIntakes } from "@/db/schema";
 import { nextReferenceCode, parseReferenceCode } from "@/lib/reference-code";
 import { categorize } from "@/lib/categorize";
 import { dedupTicket } from "@/lib/dedup";
@@ -51,20 +51,21 @@ export type IntakeOutcome =
   | { action: "demo_refused" } // non-allowlisted number -> demo notice + 1100, no ticket
   | { action: "non_grievance" } // greeting/thanks/spam -> one reply, no ticket
   | { action: "greeted" } // greeting only (no grievance content)
-  // Locality-on-Tap fallback (only when LOCALITY_FALLBACK is on):
-  | { action: "locality_set"; ticketReferenceCode: string; localityId: string } // answer resolved -> ward set
+  // Locality-first ticketing (only when LOCALITY_FALLBACK is on):
+  | { action: "pending_location" } // new citizen, unlocatable -> held pending, no ticket yet
   | { action: "locality_choosing" } // typed name was ambiguous -> tap-list sent
-  | { action: "locality_unresolved" }; // couldn't resolve -> staff will assign
+  | { action: "locality_unresolved" }; // couldn't resolve -> pending kept for staff, no ticket
 
 export async function handleInbound(msg: NormalizedInbound): Promise<IntakeOutcome> {
   const citizen = await upsertCitizen(msg.from);
 
-  // Locality-on-Tap fallback: if we asked this citizen which village their last
-  // ticket was in, their next message is the ANSWER (a typed name or a tap on the
-  // list we sent), not a new grievance. Handle it here, before normal routing.
-  // A text emergency still wins (checked inside).
-  if (localityFallbackEnabled() && citizen.awaitingLocalityTicketId) {
-    return handleLocalityAnswer(msg, citizen);
+  // Locality-first ticketing: if this brand-new citizen's grievance is held
+  // pending a location (no ticket minted yet), their next message is the ANSWER
+  // (a typed/spoken village name or a tap on the list we sent), not a new
+  // grievance. Handle it here, before normal routing — on a resolved answer we
+  // finally mint the located ticket. A text emergency still wins (checked inside).
+  if (localityFallbackEnabled() && citizen.awaitingPendingIntakeId) {
+    return handlePendingLocationAnswer(msg, citizen);
   }
 
   // Unsupported media: one Tamil refusal, no ticket.
@@ -160,7 +161,7 @@ interface Citizen {
   citizenId: string;
   firstContact: boolean;
   lastNoticeAt: Date | null;
-  awaitingLocalityTicketId: string | null;
+  awaitingPendingIntakeId: string | null;
 }
 
 async function upsertCitizen(phone: string): Promise<Citizen> {
@@ -170,14 +171,14 @@ async function upsertCitizen(phone: string): Promise<Citizen> {
       citizenId: existing[0].id,
       firstContact: false,
       lastNoticeAt: existing[0].lastNoticeAt,
-      awaitingLocalityTicketId: existing[0].awaitingLocalityTicketId,
+      awaitingPendingIntakeId: existing[0].awaitingPendingIntakeId,
     };
   }
   const [created] = await db
     .insert(citizens)
     .values({ phoneE164: phone, preferredLanguage: "ta" })
     .returning();
-  return { citizenId: created.id, firstContact: true, lastNoticeAt: null, awaitingLocalityTicketId: null };
+  return { citizenId: created.id, firstContact: true, lastNoticeAt: null, awaitingPendingIntakeId: null };
 }
 
 // Send a no-ticket NOTICE (demo refusal / non-grievance nudge) at most once per
@@ -284,44 +285,169 @@ async function attachNote(ticketId: string, note: string) {
   await db.update(tickets).set({ rawText: appended }).where(eq(tickets.id, ticketId));
 }
 
-async function createGrievance(citizenId: string, msg: NormalizedInbound): Promise<IntakeOutcome> {
-  const referenceCode = await nextReferenceCode();
-  // For text and a captioned photo, the caption/body is the grievance text and
-  // drives categorisation. A voice note has no text yet (set post-ASR).
-  const initialText = msg.kind === "voice" ? "" : (msg.text ?? "");
-  const cat = categorize(initialText); // updated post-ASR for voice
+// The resolved grievance content — media already fetched+stored, ASR already
+// run — independent of whether it becomes a ticket now (located) or is held
+// pending a location. Minting later re-fetches nothing. `matchWard` is the
+// locality auto-detected from the text/transcript; `isEmergency` is set for a
+// voice note whose life-safety language is only readable post-ASR.
+interface GrievanceFields {
+  kind: string; // text | voice | image
+  summaryText: string; // drives the Issue summary + locality auto-match
+  rawText: string | null; // typed body / photo caption, stored on the ticket
+  audioUrl: string | null;
+  transcript: string | null;
+  asrConfidence: number | null;
+  languageDetected: string | null;
+  imageStorageUrl: string | null;
+  imageMime: string | null;
+  imageCaption: string | null;
+  category: string;
+  urgency: string;
+  needsReview: boolean;
+  truncated: boolean;
+}
+interface PreparedGrievance {
+  fields: GrievanceFields;
+  matchWard: string | null;
+  isEmergency: boolean;
+}
 
-  // Locality auto-detect: the citizen usually names their village in the message.
-  // A simulator-supplied ward wins; otherwise recognise it from the text. If we
-  // still don't know it but the citizen told us on an earlier ticket, reuse that
-  // (a home locality doesn't change between grievances) rather than re-asking.
-  // Voice has no text yet, so its locality is detected post-ASR
-  // (transcribeVoiceTicket). Best-effort — null just means the ticket stays
-  // locality-less (as before), and we ask.
+async function createGrievance(citizenId: string, msg: NormalizedInbound): Promise<IntakeOutcome> {
+  // Resolve the grievance first (ASR for voice, fetch the photo) so we know its
+  // locality status BEFORE deciding whether a ticket may be created.
+  const prep = await prepareGrievance(msg);
+
+  // Voice emergency is only detectable post-ASR. Life-safety wins: point them at
+  // emergency services now. We still record the grievance (mint or pending) so
+  // the office keeps the report.
+  if (prep.isEmergency) {
+    await sendText(msg.from, t.emergencyNotice(), { templateKey: "emergency_notice" });
+  }
+
+  // Locate it: a simulator-supplied ward wins; else auto-match the text/transcript;
+  // else reuse a locality the citizen gave on an earlier ticket.
   const ward =
     msg.ward ??
-    matchLocality(initialText)?.id ??
+    prep.matchWard ??
     (localityFallbackEnabled() ? await lastKnownLocalityFor(citizenId) : null);
 
-  // A bare photo (no caption) can't be keyword-categorised, so it lands as an
-  // "Other" needs-review ticket — staff open the photo to triage it. A captioned
-  // photo behaves like text. Voice is needs-review until ASR clears it.
-  const bareImage = msg.kind === "image" && !initialText.trim();
-  const needsReview = msg.kind === "voice" || bareImage;
+  // Locality-first rule (docs/ideas/locality-first-ticketing.md): when the
+  // fallback is on and we STILL don't know where the problem is, we do NOT create
+  // a ticket. Hold the grievance pending and ask the locality first; the ticket
+  // (and its TN) is minted only once we know it. When the fallback is off
+  // (4-ward demo / simulator) a null ward just makes a locality-less ticket, as
+  // before.
+  if (localityFallbackEnabled() && ward === null) {
+    return holdPendingIntake(citizenId, msg.from, prep.fields);
+  }
 
+  return mintTicket(citizenId, msg.from, prep.fields, ward);
+}
+
+// Resolve an inbound grievance into GrievanceFields: transcribe a voice note,
+// fetch+store a photo (so it survives even if the grievance is held pending),
+// categorise, and auto-match the locality. Text/image emergencies are handled
+// before this runs; a voice emergency is flagged here (only readable post-ASR).
+async function prepareGrievance(msg: NormalizedInbound): Promise<PreparedGrievance> {
+  if (msg.kind === "voice") {
+    const truncated = (msg.media?.durationSeconds ?? 0) > MAX_VOICE_SECONDS;
+    const audio = await fetchAndStoreAudio(msg.media!.id, "voice");
+    const tr = await transcribe(audio, msg.simulated);
+    const cat = categorize(tr.transcript);
+    const needsReview = tr.confidence < NEEDS_REVIEW_THRESHOLD || truncated;
+    return {
+      fields: {
+        kind: "voice",
+        summaryText: tr.transcript,
+        rawText: null,
+        audioUrl: audio.audioUrl,
+        transcript: tr.transcript || null,
+        asrConfidence: tr.confidence,
+        languageDetected: tr.language,
+        imageStorageUrl: null,
+        imageMime: null,
+        imageCaption: null,
+        category: cat.category,
+        urgency: cat.urgency,
+        needsReview,
+        truncated,
+      },
+      matchWard: matchLocality(tr.transcript)?.id ?? null,
+      isEmergency: isEmergency(tr.transcript),
+    };
+  }
+
+  // Text or (captioned/bare) image. A bare photo can't be keyword-categorised, so
+  // it lands as an "Other" needs-review row; a captioned photo behaves like text.
+  const body = msg.text ?? "";
+  const bareImage = msg.kind === "image" && !body.trim();
+  const cat = categorize(body);
+
+  let imageStorageUrl: string | null = null;
+  let imageMime: string | null = null;
+  if (msg.kind === "image") {
+    // Fetch+store the photo now (best-effort) so it's preserved even if we hold
+    // the grievance pending a location. A failed download must not abort intake.
+    try {
+      const stored = await fetchAndStoreMedia(msg.media!.id, "image", "pending");
+      imageStorageUrl = stored.url;
+      imageMime = stored.mimeType ?? msg.media!.mimeType ?? null;
+    } catch (err) {
+      console.error("[intake] image fetch failed during prepare:", err);
+    }
+  }
+
+  return {
+    fields: {
+      kind: msg.kind,
+      summaryText: body,
+      rawText: body || null,
+      audioUrl: null,
+      transcript: null,
+      asrConfidence: null,
+      languageDetected: null,
+      imageStorageUrl,
+      imageMime,
+      imageCaption: msg.kind === "image" ? (msg.text ?? null) : null,
+      category: cat.category,
+      urgency: cat.urgency,
+      needsReview: bareImage,
+      truncated: false,
+    },
+    matchWard: matchLocality(body)?.id ?? null,
+    isEmergency: false, // text/image emergency is handled before createGrievance
+  };
+}
+
+// Create the located Issue + Ticket + first StatusEvent, link any stored photo,
+// send the full confirmation (carries the TN + forward-to-check line), then run
+// dedup so a matching cluster folds. Every ticket reaching here HAS a location
+// (locality-first) or the fallback is off. Shared by the fresh-grievance path
+// and the pending->answered path.
+async function mintTicket(
+  citizenId: string,
+  from: string,
+  f: GrievanceFields,
+  ward: string | null,
+): Promise<IntakeOutcome> {
+  const referenceCode = await nextReferenceCode();
   const summaryFallback =
-    msg.kind === "image" ? `Photo report ${referenceCode}` : `Voice report ${referenceCode}`;
+    f.kind === "image"
+      ? `Photo report ${referenceCode}`
+      : f.kind === "voice"
+        ? `Voice report ${referenceCode}`
+        : `Report ${referenceCode}`;
+  const summary = f.summaryText.trim().slice(0, 120) || summaryFallback;
 
-  // Create Issue + Ticket + first StatusEvent atomically.
   const ticketId = await db.transaction(async (tx) => {
     const [issue] = await tx
       .insert(issues)
       .values({
-        category: cat.category,
+        category: f.category,
         ward,
-        summary: initialText.slice(0, 120) || summaryFallback,
+        summary,
         reportCount: 1,
-        urgency: cat.urgency,
+        urgency: f.urgency,
         status: "received",
       })
       .returning();
@@ -332,13 +458,18 @@ async function createGrievance(citizenId: string, msg: NormalizedInbound): Promi
         referenceCode,
         citizenId,
         issueId: issue.id,
-        rawText: initialText || null,
-        category: cat.category,
+        rawText: f.rawText,
+        audioUrl: f.audioUrl,
+        transcript: f.transcript,
+        asrConfidence: f.asrConfidence,
+        languageDetected: f.languageDetected,
+        category: f.category,
         categorySource: "auto",
-        urgency: cat.urgency,
+        urgency: f.urgency,
         status: "received",
         ward,
-        needsReview, // pending ASR (voice) or staff photo triage (bare image)
+        needsReview: f.needsReview,
+        truncated: f.truncated,
       })
       .returning();
 
@@ -352,189 +483,124 @@ async function createGrievance(citizenId: string, msg: NormalizedInbound): Promi
     return ticket.id;
   });
 
-  // Confirmation goes out now — before transcription — within the 10s target.
-  // If a locality question is about to follow (fallback on, locality not yet
-  // known), send the SHORT receipt and let the closing message carry the
-  // "forward to check status" line, so the last bubble is the forwardable one.
-  // For voice, locality is decided post-ASR, so treat a null ward as "will ask"
-  // whenever the fallback is on. Text/photo know their ward here.
-  const willAskLocality = localityFallbackEnabled() && ward === null;
-  await sendText(
-    msg.from,
-    willAskLocality ? t.confirmationShort(referenceCode) : t.confirmation(referenceCode),
-    { templateKey: willAskLocality ? "confirmation_short" : "confirmation", ticketId },
-  );
-
-  // Voice defers dedup until after ASR, when its category is actually known.
-  if (msg.kind === "voice") {
-    return transcribeVoiceTicket(ticketId, referenceCode, msg);
+  // Link the photo (already fetched+stored in prepare). A null url means the
+  // download failed earlier — the ticket still stands.
+  if (f.imageStorageUrl) {
+    await db.insert(ticketAttachments).values({
+      ticketId,
+      kind: "image",
+      storageUrl: f.imageStorageUrl,
+      mimeType: f.imageMime,
+      caption: f.imageCaption,
+    });
   }
 
-  // Photo: store the image, then dedup (category is known now).
-  if (msg.kind === "image") {
-    await storeTicketImage(ticketId, referenceCode, msg);
-  }
+  await sendText(from, t.confirmation(referenceCode), {
+    templateKey: "confirmation",
+    ticketId,
+  });
 
-  // Text / captioned photo: category is settled, run dedup immediately.
   const dedup = await dedupTicket(ticketId);
-  // No locality recognised in the text -> ask (locality-on-tap fallback).
-  await askLocalityIfNeeded(msg.from, citizenId, ticketId, ward);
   return {
     action: "created",
     referenceCode,
-    category: cat.category,
-    urgency: cat.urgency,
-    needsReview,
-    truncated: false,
+    category: f.category,
+    urgency: f.urgency,
+    needsReview: f.needsReview,
+    truncated: f.truncated,
     folded: dedup.folded,
   };
 }
 
-async function transcribeVoiceTicket(
-  ticketId: string,
-  referenceCode: string,
-  msg: NormalizedInbound,
-): Promise<IntakeOutcome> {
-  const truncated = (msg.media?.durationSeconds ?? 0) > MAX_VOICE_SECONDS;
-  const audio = await fetchAndStoreAudio(msg.media!.id, referenceCode);
-  const tr = await transcribe(audio, msg.simulated);
-  const cat = categorize(tr.transcript);
-  const needsReview = tr.confidence < NEEDS_REVIEW_THRESHOLD || truncated;
+// --- Locality-first ticketing --------------------------------------------
 
-  const [ticket] = await db.select().from(tickets).where(eq(tickets.id, ticketId));
-
-  // Locality is only detectable now, from the transcript. Keep any ward already
-  // set (e.g. by the simulator at creation); otherwise recognise it from what she
-  // said, or reuse a locality she gave on an earlier ticket instead of re-asking.
-  // Set before dedup so a warded fold can fire.
-  const ward =
-    ticket?.ward ??
-    matchLocality(tr.transcript)?.id ??
-    (localityFallbackEnabled() && ticket
-      ? await lastKnownLocalityFor(ticket.citizenId)
-      : null);
-
-  await db
-    .update(tickets)
-    .set({
-      audioUrl: audio.audioUrl,
-      transcript: tr.transcript || null,
-      asrConfidence: tr.confidence,
-      languageDetected: tr.language,
-      category: cat.category,
-      urgency: cat.urgency,
-      ward,
-      needsReview,
-      truncated,
-    })
-    .where(eq(tickets.id, ticketId));
-
-  // Keep the Issue in sync with what ASR learned (this ticket owns its Issue).
-  if (ticket?.issueId) {
-    await db
-      .update(issues)
-      .set({
-        category: cat.category,
-        urgency: cat.urgency,
-        ward,
-        summary: (tr.transcript || `Voice report ${referenceCode}`).slice(0, 120),
-      })
-      .where(eq(issues.id, ticket.issueId));
-  }
-
-  // Category is settled now — fold into a matching open cluster if one exists.
-  const dedup = await dedupTicket(ticketId);
-
-  // Voice emergency is only detectable after transcription. The ticket already
-  // exists (this is an allowlisted tester), but life-safety still wins: also send
-  // the emergency-services reply so the citizen is pointed at real help.
-  if (isEmergency(tr.transcript)) {
-    await sendText(msg.from, t.emergencyNotice(), { templateKey: "emergency_notice" });
-  } else if (ticket) {
-    if (localityFallbackEnabled() && ward !== null) {
-      // Locality auto-detected post-ASR: the fast receipt was the SHORT variant
-      // (we didn't know the locality yet), so close with the forward-to-check
-      // line now. (ward === null -> we ask instead; localitySaved closes it.
-      // Fallback off -> the full receipt already carried the line.)
-      await sendText(msg.from, t.statusCheckHint(referenceCode), {
-        templateKey: "status_check_hint",
-        ticketId,
-      });
-    } else {
-      // No locality recognised in the transcript -> ask (locality-on-tap fallback).
-      await askLocalityIfNeeded(msg.from, ticket.citizenId, ticketId, ward);
-    }
-  }
-
-  return {
-    action: "created",
-    referenceCode,
-    category: cat.category,
-    urgency: cat.urgency,
-    needsReview,
-    truncated,
-    folded: dedup.folded,
-  };
-}
-
-// --- Locality-on-Tap fallback -------------------------------------------
-
-// After a grievance whose locality we couldn't recognise, ask the citizen which
-// village it is and remember which ticket the question is about, so their next
-// message is read as the answer. Gated: no-op unless LOCALITY_FALLBACK is on or a
-// locality was already set.
-async function askLocalityIfNeeded(
-  to: string,
+// Hold the prepared grievance as a pending_intakes row (NO ticket, NO TN),
+// remember it on the citizen, and ask the locality. Their next message is read
+// as the answer (handlePendingLocationAnswer). The first-contact greeting has
+// already gone out; this ask acknowledges receipt WITHOUT a number.
+async function holdPendingIntake(
   citizenId: string,
-  ticketId: string,
-  ward: string | null,
-): Promise<void> {
-  if (!localityFallbackEnabled() || ward) return;
+  from: string,
+  f: GrievanceFields,
+): Promise<IntakeOutcome> {
+  const [row] = await db
+    .insert(pendingIntakes)
+    .values({
+      citizenId,
+      kind: f.kind,
+      rawText: f.rawText,
+      audioUrl: f.audioUrl,
+      transcript: f.transcript,
+      asrConfidence: f.asrConfidence,
+      languageDetected: f.languageDetected,
+      imageStorageUrl: f.imageStorageUrl,
+      imageMime: f.imageMime,
+      imageCaption: f.imageCaption,
+      category: f.category,
+      urgency: f.urgency,
+      needsReview: f.needsReview,
+      truncated: f.truncated,
+    })
+    .returning();
   await db
     .update(citizens)
-    .set({ awaitingLocalityTicketId: ticketId })
+    .set({ awaitingPendingIntakeId: row.id })
     .where(eq(citizens.id, citizenId));
-  await sendText(to, t.localityAsk(), { templateKey: "locality_ask", ticketId });
+  await sendText(from, t.localityAskFirst(), { templateKey: "locality_ask_first" });
+  return { action: "pending_location" };
 }
 
-// The citizen's reply to the locality question: a tapped list row (id = locality
-// id), or a typed/spoken village name we match against the gazetteer.
-async function handleLocalityAnswer(
+// The brand-new citizen's reply to the first-time locality question: a tapped
+// list row (id = locality id), or a typed/spoken village name matched against
+// the gazetteer. On a resolved locality we MINT the located ticket from the held
+// pending row (the TN is created now). Ambiguous typed name -> tap-list, keep
+// waiting. Unrecognised -> keep the pending row for staff, stop waiting. A text
+// emergency still wins.
+async function handlePendingLocationAnswer(
   msg: NormalizedInbound,
   citizen: Citizen,
 ): Promise<IntakeOutcome> {
-  const ticketId = citizen.awaitingLocalityTicketId!;
+  const pendingId = citizen.awaitingPendingIntakeId!;
+  const [pending] = await db
+    .select()
+    .from(pendingIntakes)
+    .where(eq(pendingIntakes.id, pendingId));
+  if (!pending) {
+    // The row is gone (e.g. staff already located+converted it). Nothing to answer.
+    await clearAwaitingPending(citizen.citizenId);
+    return { action: "locality_unresolved" };
+  }
 
   // A tap on the list we sent carries the locality id directly.
   if (msg.kind === "interactive") {
     const loc = localityById(msg.interactiveReplyId);
     return loc
-      ? setLocalityOnTicket(msg.from, citizen.citizenId, ticketId, loc.id)
-      : unresolveLocality(msg.from, citizen.citizenId, ticketId);
+      ? mintFromPending(msg.from, citizen, pending, loc.id)
+      : giveUpPending(msg.from, citizen);
   }
 
-  // Otherwise read the answer text (typed, photo caption, or transcribed voice).
+  // Otherwise read the answer (typed, photo caption, or transcribed voice).
   const answer = await contentText(msg);
 
-  // Life-safety still wins, even mid-question.
+  // Life-safety wins, even mid-question. Keep the pending row (grievance not lost)
+  // and point the citizen at emergency services.
   if (answer && isEmergency(answer)) {
-    await clearAwaiting(citizen.citizenId);
+    await clearAwaitingPending(citizen.citizenId);
     await sendText(msg.from, t.emergencyNotice(), { templateKey: "emergency_notice" });
     return { action: "emergency" };
   }
 
   const m = matchLocality(answer);
-  if (m) return setLocalityOnTicket(msg.from, citizen.citizenId, ticketId, m.id);
+  if (m) return mintFromPending(msg.from, citizen, pending, m.id);
 
   const candidates = filterLocalities(answer, 10);
   if (candidates.length === 1) {
-    return setLocalityOnTicket(msg.from, citizen.citizenId, ticketId, candidates[0].id);
+    return mintFromPending(msg.from, citizen, pending, candidates[0].id);
   }
   if (candidates.length >= 2) {
-    // Ambiguous typed name -> offer the matches as a tap-list, keep awaiting.
+    // Ambiguous typed name -> offer the matches as a tap-list, keep waiting.
     await sendInteractiveList(msg.from, {
       templateKey: "locality_choose",
-      ticketId,
       body: t.localityChoose(),
       buttonText: "பகுதி",
       // Tamil name as the tappable title; English underneath as a recognition aid.
@@ -542,61 +608,97 @@ async function handleLocalityAnswer(
     });
     return { action: "locality_choosing" };
   }
-  // Nothing matched -> stop asking; staff will assign the locality.
-  return unresolveLocality(msg.from, citizen.citizenId, ticketId);
+  return giveUpPending(msg.from, citizen);
 }
 
-// Write the locality onto the ticket (and its still-singleton Issue), re-run
-// dedup now that the ward is known (so a warded fold can finally fire), confirm
-// to the citizen, and stop awaiting. dedup is only re-run for a singleton ticket:
-// a ticket already folded into a shared Issue must not trigger dedup's
-// singleton-deletion on that shared parent.
-async function setLocalityOnTicket(
-  to: string,
-  citizenId: string,
-  ticketId: string,
+// Mint the located ticket from a held pending row (the TN is created now), then
+// delete the pending row and stop waiting. dedup runs inside mintTicket, so a
+// matching cluster still folds.
+async function mintFromPending(
+  from: string,
+  citizen: Citizen,
+  pending: typeof pendingIntakes.$inferSelect,
   localityId: string,
 ): Promise<IntakeOutcome> {
-  const [ticket] = await db.select().from(tickets).where(eq(tickets.id, ticketId));
-  if (!ticket) {
-    await clearAwaiting(citizenId);
-    return { action: "locality_unresolved" };
-  }
-
-  await db.update(tickets).set({ ward: localityId }).where(eq(tickets.id, ticketId));
-
-  let singleton = false;
-  if (ticket.issueId) {
-    const siblings = await db.select().from(tickets).where(eq(tickets.issueId, ticket.issueId));
-    singleton = siblings.length === 1;
-    if (singleton) {
-      await db.update(issues).set({ ward: localityId }).where(eq(issues.id, ticket.issueId));
-    }
-  }
-  if (singleton) await dedupTicket(ticketId); // may fold into the warded cluster
-
-  const loc = localityById(localityId);
-  await sendText(to, t.localitySaved(loc?.ta ?? localityId, ticket.referenceCode), {
-    templateKey: "locality_saved",
-    ticketId,
-  });
-  await clearAwaiting(citizenId);
-  return { action: "locality_set", ticketReferenceCode: ticket.referenceCode, localityId };
+  const outcome = await mintTicket(citizen.citizenId, from, fieldsFromPending(pending), localityId);
+  await db.delete(pendingIntakes).where(eq(pendingIntakes.id, pending.id));
+  await clearAwaitingPending(citizen.citizenId);
+  return outcome;
 }
 
-async function unresolveLocality(
-  to: string,
-  citizenId: string,
-  ticketId: string,
-): Promise<IntakeOutcome> {
-  await clearAwaiting(citizenId);
-  await sendText(to, t.localityNotFound(), { templateKey: "locality_not_found", ticketId });
+// Map a stored pending_intakes row back to the GrievanceFields mintTicket needs.
+function fieldsFromPending(pending: typeof pendingIntakes.$inferSelect): GrievanceFields {
+  return {
+    kind: pending.kind,
+    summaryText: pending.transcript ?? pending.rawText ?? "",
+    rawText: pending.rawText,
+    audioUrl: pending.audioUrl,
+    transcript: pending.transcript,
+    asrConfidence: pending.asrConfidence,
+    languageDetected: pending.languageDetected,
+    imageStorageUrl: pending.imageStorageUrl,
+    imageMime: pending.imageMime,
+    imageCaption: pending.imageCaption,
+    category: pending.category,
+    urgency: pending.urgency,
+    needsReview: pending.needsReview,
+    truncated: pending.truncated,
+  };
+}
+
+// Staff-side: locate a held pending intake from the dashboard queue and mint its
+// located ticket — the citizen finally gets their TN + confirmation. Used for the
+// never-answered tail (a citizen who never told us their area). Validates the
+// locality, mints, deletes the pending row, and clears the citizen's awaiting
+// flag if it still pointed here.
+export async function convertPendingIntake(
+  pendingId: string,
+  localityId: string,
+): Promise<{ ok: boolean; referenceCode?: string; error?: string }> {
+  if (!localityById(localityId)) return { ok: false, error: "Unknown locality." };
+  const [pending] = await db
+    .select()
+    .from(pendingIntakes)
+    .where(eq(pendingIntakes.id, pendingId));
+  if (!pending) return { ok: false, error: "Pending intake not found." };
+  const [citizen] = await db
+    .select()
+    .from(citizens)
+    .where(eq(citizens.id, pending.citizenId));
+  if (!citizen) return { ok: false, error: "Citizen not found." };
+
+  const outcome = await mintTicket(
+    pending.citizenId,
+    citizen.phoneE164,
+    fieldsFromPending(pending),
+    localityId,
+  );
+  await db.delete(pendingIntakes).where(eq(pendingIntakes.id, pending.id));
+  if (citizen.awaitingPendingIntakeId === pending.id) {
+    await db
+      .update(citizens)
+      .set({ awaitingPendingIntakeId: null })
+      .where(eq(citizens.id, citizen.id));
+  }
+  return {
+    ok: true,
+    referenceCode: outcome.action === "created" ? outcome.referenceCode : undefined,
+  };
+}
+
+// Locality-first: an unrecognised answer must NOT create a locality-less ticket.
+// Keep the pending row so staff can locate it from the "pending location" queue,
+// stop reading this citizen's messages as answers (their next one is a fresh
+// grievance), and tell them the office will follow up.
+async function giveUpPending(from: string, citizen: Citizen): Promise<IntakeOutcome> {
+  await clearAwaitingPending(citizen.citizenId);
+  await sendText(from, t.localityNotFound(), { templateKey: "locality_not_found" });
   return { action: "locality_unresolved" };
 }
 
-async function clearAwaiting(citizenId: string): Promise<void> {
+async function clearAwaitingPending(citizenId: string): Promise<void> {
   await db
     .update(citizens)
-    .set({ awaitingLocalityTicketId: null })
+    .set({ awaitingPendingIntakeId: null })
     .where(eq(citizens.id, citizenId));
 }

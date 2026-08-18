@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
 import { isAuthed, signOut } from "@/lib/auth";
-import { listIssues } from "@/lib/queries";
+import { listIssues, listPendingIntakes } from "@/lib/queries";
 import { ageInDays } from "@/lib/reference";
 import { IssuesBoard } from "@/components/issues-board";
+import { PendingLocationQueue } from "@/components/pending-location-queue";
 import { Sidebar } from "@/components/sidebar";
 import { MobileNav } from "@/components/mobile-nav";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -19,6 +20,7 @@ export default async function DashboardPage() {
   if (!(await isAuthed())) redirect("/login");
 
   const issues = await listIssues();
+  const pending = await listPendingIntakes();
   const open = issues.filter(
     (i) => i.status !== "resolved" && i.status !== "closed_no_action",
   );
@@ -82,6 +84,7 @@ export default async function DashboardPage() {
             </p>
           </div>
 
+          <PendingLocationQueue pending={pending} />
           <IssuesBoard issues={issues} />
         </main>
       </div>

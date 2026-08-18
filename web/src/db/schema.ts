@@ -35,6 +35,12 @@ export const citizens = pgTable("citizens", {
   // question is about, so their NEXT message is read as the answer. Cleared once
   // the locality is set (or the ask is abandoned). Null = not awaiting an answer.
   awaitingLocalityTicketId: uuid("awaiting_locality_ticket_id"),
+  // Locality-first ticketing: for a BRAND-NEW citizen whose grievance we can't
+  // locate yet, we hold the grievance as a pending_intakes row (NOT a ticket, no
+  // TN) and ask their locality first; this points at that pending row so their
+  // NEXT message is read as the location answer. On answer we mint the located
+  // ticket and clear this. Null = not awaiting a first-time location.
+  awaitingPendingIntakeId: uuid("awaiting_pending_intake_id"),
 });
 
 // --- Issue ---------------------------------------------------------------
@@ -156,6 +162,42 @@ export const outboundMessages = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("outbound_ticket_idx").on(t.ticketId)],
+);
+
+// --- PendingIntake -------------------------------------------------------
+// Locality-first ticketing (docs/ideas/locality-first-ticketing.md): a ticket
+// is never created without a location. When a BRAND-NEW citizen's grievance
+// can't be located (no reuse, no auto-match), we do NOT mint a ticket — we hold
+// the fully-prepared grievance HERE, acknowledge it (no TN yet), and ask their
+// locality. On their answer we create the located ticket from this row (minting
+// the TN then) and delete the row. This is deliberately NOT a ticket: no
+// reference code, absent from the ticket/issue space, so no locality-less ticket
+// ever exists. An unanswered row is the "pending location" tail staff can see
+// and locate — nothing is silently lost. Stores the resolved grievance content
+// (already-fetched media URLs, already-run ASR) so conversion re-fetches nothing.
+export const pendingIntakes = pgTable(
+  "pending_intakes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    citizenId: uuid("citizen_id")
+      .notNull()
+      .references(() => citizens.id),
+    kind: text("kind").notNull(), // text | voice | image
+    rawText: text("raw_text"), // typed body or photo caption
+    audioUrl: text("audio_url"), // voice: already stored, carried onto the ticket
+    transcript: text("transcript"), // voice: ASR already run at pending time
+    asrConfidence: doublePrecision("asr_confidence"),
+    languageDetected: text("language_detected"),
+    imageStorageUrl: text("image_storage_url"), // image: already fetched+stored
+    imageMime: text("image_mime"),
+    imageCaption: text("image_caption"),
+    category: text("category").notNull(),
+    urgency: text("urgency").notNull().default("normal"),
+    needsReview: boolean("needs_review").notNull().default(false),
+    truncated: boolean("truncated").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("pending_intakes_citizen_idx").on(t.citizenId)],
 );
 
 // --- Counter -------------------------------------------------------------

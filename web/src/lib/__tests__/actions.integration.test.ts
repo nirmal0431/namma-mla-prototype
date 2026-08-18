@@ -7,6 +7,7 @@ import {
   tickets,
   statusEvents,
   outboundMessages,
+  pendingIntakes,
 } from "@/db/schema";
 
 // Integration test for the staff server actions — the riskiest surfaces in the
@@ -37,6 +38,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 import {
   setIssueStatus,
   setIssueLocality,
+  locatePendingIntake,
   mergeIssues,
   splitTicket,
   correctTranscript,
@@ -153,6 +155,65 @@ describe("setIssueLocality", () => {
   it("refuses when not authenticated", async () => {
     authState.authed = false;
     await expect(setIssueLocality("x", "kolivakkam")).rejects.toThrow();
+  });
+});
+
+describe("locatePendingIntake", () => {
+  async function seedPending(citizenId: string) {
+    const [row] = await h.db
+      .insert(pendingIntakes)
+      .values({
+        citizenId,
+        kind: "text",
+        rawText: "தண்ணீர் வரலை",
+        category: "water",
+        urgency: "normal",
+      })
+      .returning();
+    await h.db
+      .update(citizens)
+      .set({ awaitingPendingIntakeId: row.id })
+      .where(eq(citizens.id, citizenId));
+    return row;
+  }
+
+  it("mints the located ticket, clears the pending row + awaiting flag, notifies the citizen", async () => {
+    const c = await seedCitizen();
+    const p = await seedPending(c);
+
+    const res = await locatePendingIntake(p.id, "kolivakkam");
+    expect(res.ok).toBe(true);
+    expect(res.referenceCode).toBeTruthy();
+
+    const [ticket] = await h.db
+      .select()
+      .from(tickets)
+      .where(eq(tickets.referenceCode, res.referenceCode!));
+    expect(ticket.ward).toBe("kolivakkam");
+    expect(ticket.category).toBe("water");
+    // Pending row consumed, awaiting flag cleared.
+    expect(await h.db.select().from(pendingIntakes)).toHaveLength(0);
+    expect((await h.db.select().from(citizens).where(eq(citizens.id, c)))[0].awaitingPendingIntakeId).toBeNull();
+    // The citizen finally gets their confirmation (TN).
+    const confirmations = (await h.db.select().from(outboundMessages)).filter(
+      (m) => m.templateKey === "confirmation",
+    );
+    expect(confirmations).toHaveLength(1);
+    expect(confirmations[0].renderedBody).toContain(res.referenceCode!);
+  });
+
+  it("rejects an unknown locality without minting a ticket", async () => {
+    const c = await seedCitizen();
+    const p = await seedPending(c);
+    const res = await locatePendingIntake(p.id, "not-a-real-village");
+    expect(res.ok).toBe(false);
+    expect(await h.db.select().from(tickets)).toHaveLength(0);
+    expect(await h.db.select().from(pendingIntakes)).toHaveLength(1); // untouched
+  });
+
+  it("refuses when not authenticated", async () => {
+    authState.authed = false;
+    await expect(locatePendingIntake("x", "kolivakkam")).rejects.toThrow();
   });
 });
 

@@ -30,6 +30,7 @@ export type TemplateKey =
   // Locality-on-Tap fallback: asked when a grievance came in without a detected
   // locality; the citizen replies with their village name or taps a list row.
   | "locality_ask"
+  | "locality_ask_first" // locality-first: asked BEFORE any ticket exists (no TN yet)
   | "locality_choose"
   | "locality_saved"
   | "locality_not_found";
@@ -235,6 +236,17 @@ export function localityAsk(): string {
   return [
     "இந்தப் பிரச்சினை எந்தப் பகுதியில்?",
     "உங்கள் ஊர்/பகுதியின் பெயரைத் தமிழில் அனுப்பவும்.",
+  ].join("\n");
+}
+
+// Locality-first ticketing: asked to a BRAND-NEW citizen whose grievance we
+// can't locate yet, BEFORE any ticket/TN exists. Acknowledges receipt (so they
+// know it landed) but deliberately gives no number yet — the TN is minted once
+// they answer. Invites a VOICE reply (matches the voice-first persona) or text.
+export function localityAskFirst(): string {
+  return [
+    "உங்கள் புகார் எங்களுக்கு வந்தது.",
+    "இது எந்தப் பகுதியில்? உங்கள் ஊர்/பகுதியின் பெயரைச் சொல்லியோ (voice) எழுதியோ அனுப்பவும்.",
   ].join("\n");
 }
 

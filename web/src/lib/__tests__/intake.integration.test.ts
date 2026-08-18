@@ -7,6 +7,8 @@ import {
   tickets,
   statusEvents,
   outboundMessages,
+  pendingIntakes,
+  ticketAttachments,
 } from "@/db/schema";
 import type { NormalizedInbound } from "@/lib/whatsapp/types";
 
@@ -94,6 +96,7 @@ const outboundByTemplate = async (key: string) =>
   (await h.db.select().from(outboundMessages)).filter((m) => m.templateKey === key);
 const citizenByPhone = async (phone: string) =>
   (await h.db.select().from(citizens).where(eq(citizens.phoneE164, phone)))[0];
+const allPending = () => h.db.select().from(pendingIntakes);
 
 describe("handleInbound — text grievance", () => {
   it("creates a ticket, its Issue, a first StatusEvent, and sends a confirmation", async () => {
@@ -176,112 +179,116 @@ describe("handleInbound — locality auto-detect", () => {
   });
 });
 
-describe("handleInbound — locality fallback (LOCALITY_FALLBACK on)", () => {
+describe("handleInbound — locality-first ticketing (LOCALITY_FALLBACK on)", () => {
   const P = "+919810000009";
 
-  it("does NOT ask for locality when the flag is off (default)", async () => {
+  it("with the flag off, an unlocated grievance still mints a (locality-less) ticket", async () => {
     const out = await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
-    if (out.action !== "created") throw new Error("unreachable");
-    expect(await outboundByTemplate("locality_ask")).toHaveLength(0);
-    expect((await citizenByPhone(P)).awaitingLocalityTicketId).toBeNull();
+    expect(out.action).toBe("created");
+    expect(await allPending()).toHaveLength(0);
+    expect((await citizenByPhone(P)).awaitingPendingIntakeId).toBeNull();
   });
 
-  it("asks for locality and sets awaiting state when none is detected", async () => {
+  it("holds the grievance pending (NO ticket, NO TN) when it can't be located", async () => {
     vi.stubEnv("LOCALITY_FALLBACK", "1");
     const out = await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
-    if (out.action !== "created") throw new Error("unreachable");
-    const ticket = await ticketByCode(out.referenceCode);
-    expect(await outboundByTemplate("locality_ask")).toHaveLength(1);
-    expect((await citizenByPhone(P)).awaitingLocalityTicketId).toBe(ticket.id);
-    // Receipt is the SHORT variant (no "forward to check" line) — that line moves
-    // to the closing message so the last bubble is the forwardable one.
-    expect(await outboundByTemplate("confirmation_short")).toHaveLength(1);
-    expect(await outboundByTemplate("confirmation")).toHaveLength(0);
-    const [receipt] = await outboundByTemplate("confirmation_short");
-    expect(receipt.renderedBody).not.toContain("forward");
+    expect(out.action).toBe("pending_location");
+    // No ticket, no issue, no TN yet — the rule: never create a locality-less ticket.
+    expect(await allTickets()).toHaveLength(0);
+    expect(await allIssues()).toHaveLength(0);
+    // Held pending, and the citizen now points at that pending row.
+    const pending = await allPending();
+    expect(pending).toHaveLength(1);
+    expect(pending[0].rawText).toContain("தண்ணீர்");
+    expect((await citizenByPhone(P)).awaitingPendingIntakeId).toBe(pending[0].id);
   });
 
-  it("auto-detected locality uses the full receipt and does not ask", async () => {
+  it("mints the ticket immediately when the locality is auto-detected (no pending step)", async () => {
     vi.stubEnv("LOCALITY_FALLBACK", "1");
     const out = await handleInbound(textMsg(P, "கோலிவாக்கம் தண்ணீர் வரலை"));
     if (out.action !== "created") throw new Error("unreachable");
     expect((await ticketByCode(out.referenceCode)).ward).toBe("kolivakkam");
-    // full receipt (carries the forward line, is the last message), no question
+    expect(await allPending()).toHaveLength(0);
+    // Full receipt, carries the forward-to-check line, no locality question.
     const [receipt] = await outboundByTemplate("confirmation");
     expect(receipt.renderedBody).toContain("forward");
-    expect(await outboundByTemplate("confirmation_short")).toHaveLength(0);
-    expect(await outboundByTemplate("locality_ask")).toHaveLength(0);
   });
 
-  it("resolves a typed answer: sets ward on ticket+issue, confirms, clears awaiting", async () => {
+  it("a typed answer mints the located ticket, confirms with the TN, clears the pending row", async () => {
     vi.stubEnv("LOCALITY_FALLBACK", "1");
-    const created = await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
-    if (created.action !== "created") throw new Error("unreachable");
+    const held = await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
+    expect(held.action).toBe("pending_location");
 
     const ans = await handleInbound(textMsg(P, "கோலிவாக்கம்"));
-    expect(ans).toMatchObject({ action: "locality_set", localityId: "kolivakkam" });
+    if (ans.action !== "created") throw new Error("unreachable");
 
-    const ticket = await ticketByCode(created.referenceCode);
+    const ticket = await ticketByCode(ans.referenceCode);
     expect(ticket.ward).toBe("kolivakkam");
     const [issue] = await allIssues();
     expect(issue.ward).toBe("kolivakkam");
-    // The closer carries the ticket code + the forward-to-check instruction, so
-    // this last message is the one the citizen forwards to check status.
-    const [saved] = await outboundByTemplate("locality_saved");
-    expect(saved.renderedBody).toContain(created.referenceCode);
-    expect(saved.renderedBody).toContain("forward");
-    expect((await citizenByPhone(P)).awaitingLocalityTicketId).toBeNull();
+    // The confirmation (minted now) carries the TN + forward-to-check instruction.
+    const [receipt] = await outboundByTemplate("confirmation");
+    expect(receipt.renderedBody).toContain(ans.referenceCode);
+    expect(receipt.renderedBody).toContain("forward");
+    // Pending row consumed, citizen no longer awaiting.
+    expect(await allPending()).toHaveLength(0);
+    expect((await citizenByPhone(P)).awaitingPendingIntakeId).toBeNull();
   });
 
-  it("accepts a tapped list row (interactive reply) as the answer", async () => {
+  it("accepts a tapped list row (interactive reply) and mints the located ticket", async () => {
     vi.stubEnv("LOCALITY_FALLBACK", "1");
-    const created = await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
-    if (created.action !== "created") throw new Error("unreachable");
+    const held = await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
+    expect(held.action).toBe("pending_location");
 
     const ans = await handleInbound(interactiveMsg(P, "uthiramerur"));
-    expect(ans).toMatchObject({ action: "locality_set", localityId: "uthiramerur" });
-    expect((await ticketByCode(created.referenceCode)).ward).toBe("uthiramerur");
+    if (ans.action !== "created") throw new Error("unreachable");
+    expect((await ticketByCode(ans.referenceCode)).ward).toBe("uthiramerur");
+    expect(await allPending()).toHaveLength(0);
   });
 
-  it("offers a tap-list and keeps awaiting when the typed name is ambiguous", async () => {
+  it("offers a tap-list and keeps the row pending when the typed name is ambiguous", async () => {
     vi.stubEnv("LOCALITY_FALLBACK", "1");
     await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
     const ans = await handleInbound(textMsg(P, "kav"));
-    expect(ans).toMatchObject({ action: "locality_choosing" });
-    expect(await outboundByTemplate("locality_choose")).toHaveLength(1);
-    // still awaiting the tap
-    expect((await citizenByPhone(P)).awaitingLocalityTicketId).not.toBeNull();
+    expect(ans.action).toBe("locality_choosing");
+    // Still no ticket; the pending row survives and the citizen is still awaiting.
+    expect(await allTickets()).toHaveLength(0);
+    expect(await allPending()).toHaveLength(1);
+    expect((await citizenByPhone(P)).awaitingPendingIntakeId).not.toBeNull();
   });
 
-  it("gives up gracefully on an unrecognised answer and clears awaiting", async () => {
+  it("on an unrecognised answer, keeps the pending row for staff and stops waiting (still NO ticket)", async () => {
     vi.stubEnv("LOCALITY_FALLBACK", "1");
     await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
     const ans = await handleInbound(textMsg(P, "zzqq nowhere xyz"));
-    expect(ans).toMatchObject({ action: "locality_unresolved" });
-    expect(await outboundByTemplate("locality_not_found")).toHaveLength(1);
-    expect((await citizenByPhone(P)).awaitingLocalityTicketId).toBeNull();
+    expect(ans.action).toBe("locality_unresolved");
+    // No locality-less ticket is created; the grievance is kept as a pending row
+    // for staff to locate — nothing is silently lost.
+    expect(await allTickets()).toHaveLength(0);
+    expect(await allPending()).toHaveLength(1);
+    expect((await citizenByPhone(P)).awaitingPendingIntakeId).toBeNull();
   });
 
-  it("a resolved answer folds a second same-locality report via dedup", async () => {
+  it("two resolved answers to the same locality fold into one issue via dedup", async () => {
     vi.stubEnv("LOCALITY_FALLBACK", "1");
-    // first citizen: locality-less water ticket, then answers Kolivakkam
+    // first citizen: held pending, then answers Kolivakkam -> located ticket
     await handleInbound(textMsg("+919810000001", "தண்ணீர் வரலை"));
     await handleInbound(textMsg("+919810000001", "கோலிவாக்கம்"));
     // second citizen: same, answers Kolivakkam -> should fold into the first
     await handleInbound(textMsg("+919810000002", "குடிநீர் பிரச்சனை"));
     const second = await handleInbound(textMsg("+919810000002", "கோலிவாக்கம்"));
-    expect(second.action).toBe("locality_set");
+    expect(second.action).toBe("created");
     expect(await allTickets()).toHaveLength(2);
     expect(await allIssues()).toHaveLength(1); // folded
+    expect(await allPending()).toHaveLength(0);
   });
 
-  it("reuses a known locality on a later grievance instead of re-asking", async () => {
+  it("reuses a known locality on a later grievance — mints instantly, no pending step", async () => {
     vi.stubEnv("LOCALITY_FALLBACK", "1");
-    // First grievance: locality-less, then the citizen answers Kolivakkam.
-    const first = await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
+    // First grievance: held pending, then the citizen answers Kolivakkam.
+    expect((await handleInbound(textMsg(P, "தண்ணீர் வரலை"))).action).toBe("pending_location");
+    const first = await handleInbound(textMsg(P, "கோலிவாக்கம்"));
     if (first.action !== "created") throw new Error("unreachable");
-    await handleInbound(textMsg(P, "கோலிவாக்கம்"));
-    expect((await citizenByPhone(P)).awaitingLocalityTicketId).toBeNull();
     // Resolve it so the next message is a NEW ticket, not a follow-up attach.
     await h.db
       .update(tickets)
@@ -289,15 +296,61 @@ describe("handleInbound — locality fallback (LOCALITY_FALLBACK on)", () => {
       .where(eq(tickets.referenceCode, first.referenceCode));
 
     // Second grievance, still no locality named — but we know theirs now, so it
-    // is reused: full receipt, no locality question, awaiting stays clear.
-    const before = await outboundByTemplate("locality_ask");
+    // is reused: minted instantly, no pending step, awaiting stays clear.
     const second = await handleInbound(textMsg(P, "கரன்ட் இல்லை"));
     if (second.action !== "created") throw new Error("unreachable");
     expect((await ticketByCode(second.referenceCode)).ward).toBe("kolivakkam");
-    expect(await outboundByTemplate("locality_ask")).toHaveLength(before.length);
-    expect((await citizenByPhone(P)).awaitingLocalityTicketId).toBeNull();
-    const receipt = (await outboundByTemplate("confirmation")).at(-1)!;
-    expect(receipt.renderedBody).toContain("forward");
+    expect(await allPending()).toHaveLength(0);
+    expect((await citizenByPhone(P)).awaitingPendingIntakeId).toBeNull();
+  });
+
+  it("holds a VOICE grievance pending with its audio+transcript, then mints on answer", async () => {
+    vi.stubEnv("LOCALITY_FALLBACK", "1");
+    // Transcript names no village -> can't auto-locate -> held pending (ASR ran
+    // BEFORE any ticket, and the audio/transcript are preserved on the row).
+    const held = await handleInbound(
+      voiceMsg(P, {
+        simulated: { transcript: "தண்ணீர் மூணு நாளா வரலை", confidence: 0.9, language: "ta" },
+      }),
+    );
+    expect(held.action).toBe("pending_location");
+    expect(await allTickets()).toHaveLength(0);
+    const [pending] = await allPending();
+    expect(pending.kind).toBe("voice");
+    expect(pending.transcript).toContain("தண்ணீர்");
+    expect(pending.audioUrl).toBeTruthy();
+
+    // Answer the locality -> the located voice ticket is minted, carrying the
+    // already-run ASR (no re-transcription).
+    const ans = await handleInbound(textMsg(P, "கோலிவாக்கம்"));
+    if (ans.action !== "created") throw new Error("unreachable");
+    const ticket = await ticketByCode(ans.referenceCode);
+    expect(ticket.ward).toBe("kolivakkam");
+    expect(ticket.transcript).toContain("தண்ணீர்");
+    expect(ticket.audioUrl).toBe(pending.audioUrl);
+    expect(await allPending()).toHaveLength(0);
+  });
+
+  it("preserves a held photo and attaches it to the ticket once located", async () => {
+    vi.stubEnv("LOCALITY_FALLBACK", "1");
+    // A bare photo can't be located -> held pending, but the image is fetched+
+    // stored now so it survives until the ticket is minted.
+    const held = await handleInbound(imageMsg(P));
+    expect(held.action).toBe("pending_location");
+    const [pending] = await allPending();
+    expect(pending.kind).toBe("image");
+    expect(pending.imageStorageUrl).toBeTruthy();
+
+    const ans = await handleInbound(textMsg(P, "கோலிவாக்கம்"));
+    if (ans.action !== "created") throw new Error("unreachable");
+    const ticket = await ticketByCode(ans.referenceCode);
+    expect(ticket.ward).toBe("kolivakkam");
+    const atts = await h.db
+      .select()
+      .from(ticketAttachments)
+      .where(eq(ticketAttachments.ticketId, ticket.id));
+    expect(atts).toHaveLength(1);
+    expect(atts[0].storageUrl).toBe(pending.imageStorageUrl);
   });
 });
 
