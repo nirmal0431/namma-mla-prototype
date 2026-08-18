@@ -60,7 +60,7 @@ export function confirmation(referenceCode: string): string {
   return [
     `உங்கள் புகார் பதிவாகிவிட்டது.`,
     `உங்கள் எண்: ${referenceCode}`,
-    `நிலையை அறிய, இந்தச் செய்தியையே எங்களுக்குத் திருப்பி அனுப்புங்கள் (forward).`,
+    `நிலையை அறிய, இந்தச் செய்தியை எங்களுக்கு Forward செய்யுங்கள்.`,
   ].join("\n");
 }
 
@@ -80,7 +80,7 @@ export function confirmationShort(referenceCode: string): string {
 export function statusCheckHint(referenceCode: string): string {
   return [
     `உங்கள் எண்: ${referenceCode}`,
-    `நிலையை அறிய, இந்தச் செய்தியையே எங்களுக்குத் திருப்பி அனுப்புங்கள் (forward).`,
+    `நிலையை அறிய, இந்தச் செய்தியை எங்களுக்கு Forward செய்யுங்கள்.`,
   ].join("\n");
 }
 
@@ -189,7 +189,7 @@ export function emergencyNotice(): string {
 export function nonGrievanceReply(): string {
   return [
     "வணக்கம்! புகார் பதிவு செய்ய, உங்கள் பிரச்சினையை தமிழில் குரல் பதிவாகவோ எழுத்தாகவோ அனுப்பவும்.",
-    "ஏற்கனவே புகார் அளித்திருந்தால், நிலையை அறிய அந்த உறுதிப்படுத்தல் செய்தியை எங்களுக்குத் திருப்பி அனுப்புங்கள் (forward).",
+    "ஏற்கனவே புகார் அளித்திருந்தால், நிலையை அறிய அந்த உறுதிப்படுத்தல் செய்தியை எங்களுக்கு Forward செய்யுங்கள்.",
   ].join("\n");
 }
 
@@ -300,7 +300,7 @@ export function localitySaved(localityTa: string, referenceCode: string): string
   return [
     `உங்கள் பகுதி பதிவு செய்யப்பட்டது: ${localityTa}.`,
     `உங்கள் எண்: ${referenceCode}`,
-    `நிலையை அறிய, இந்தச் செய்தியையே எங்களுக்குத் திருப்பி அனுப்புங்கள் (forward).`,
+    `நிலையை அறிய, இந்தச் செய்தியை எங்களுக்கு Forward செய்யுங்கள்.`,
   ].join("\n");
 }
 
