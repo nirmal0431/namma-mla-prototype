@@ -211,7 +211,7 @@ describe("handleInbound — locality-first ticketing (LOCALITY_FALLBACK on)", ()
     expect(await allPending()).toHaveLength(0);
     // Full receipt, carries the forward-to-check line, no locality question.
     const [receipt] = await outboundByTemplate("confirmation");
-    expect(receipt.renderedBody).toContain("forward");
+    expect(receipt.renderedBody).toContain("Forward");
   });
 
   it("a typed answer mints the located ticket, confirms with the TN, clears the pending row", async () => {
@@ -229,7 +229,7 @@ describe("handleInbound — locality-first ticketing (LOCALITY_FALLBACK on)", ()
     // The confirmation (minted now) carries the TN + forward-to-check instruction.
     const [receipt] = await outboundByTemplate("confirmation");
     expect(receipt.renderedBody).toContain(ans.referenceCode);
-    expect(receipt.renderedBody).toContain("forward");
+    expect(receipt.renderedBody).toContain("Forward");
     // Pending row consumed, citizen no longer awaiting.
     expect(await allPending()).toHaveLength(0);
     expect((await citizenByPhone(P)).awaitingPendingIntakeId).toBeNull();
