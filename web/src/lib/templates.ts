@@ -272,6 +272,18 @@ export function localityOtherRowTitle(): string {
   return "என் ஊர் இங்கே இல்லை";
 }
 
+// Re-ask body when a citizen's spoken/typed area didn't match — we DON'T give up
+// after one miss (a bare village name is the hardest thing for voice ASR; see the
+// live finding). We re-offer the SAME tap-list with this apology so they can tap
+// their area instead of fighting ASR, or say it again. After a few misses intake
+// hands the row to staff (localityNotFound) so they're not looped forever.
+export function localityRetry(): string {
+  return [
+    "மன்னிக்கவும், அந்தப் பகுதியைக் கண்டறிய முடியவில்லை.",
+    "கீழே உள்ள பட்டியலில் தேர்ந்தெடுக்கவும், அல்லது உங்கள் ஊர்/பகுதியின் பெயரை மீண்டும் சொல்லியோ (voice) எழுதியோ அனுப்பவும்.",
+  ].join("\n");
+}
+
 // Body shown above the tap-list when the typed name matched several villages.
 export function localityChoose(): string {
   return "கீழே உள்ள பட்டியலில் உங்கள் பகுதியைத் தேர்ந்தெடுக்கவும்:";

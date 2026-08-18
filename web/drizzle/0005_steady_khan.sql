@@ -1,0 +1,1 @@
+ALTER TABLE "pending_intakes" ADD COLUMN "location_attempts" integer DEFAULT 0 NOT NULL;

@@ -277,13 +277,33 @@ describe("handleInbound — locality-first ticketing (LOCALITY_FALLBACK on)", ()
     expect((await citizenByPhone(P)).awaitingPendingIntakeId).not.toBeNull();
   });
 
-  it("on an unrecognised answer, keeps the pending row for staff and stops waiting (still NO ticket)", async () => {
+  it("re-offers the tap-list on an unrecognised answer instead of giving up (still waiting, still NO ticket)", async () => {
     vi.stubEnv("LOCALITY_FALLBACK", "1");
     await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
+    // One miss must NOT drop the citizen out of answer-mode (the live B-session
+    // bug): we re-offer the tap-list and keep waiting so they can tap their area.
     const ans = await handleInbound(textMsg(P, "zzqq nowhere xyz"));
-    expect(ans.action).toBe("locality_unresolved");
-    // No locality-less ticket is created; the grievance is kept as a pending row
-    // for staff to locate — nothing is silently lost.
+    expect(ans.action).toBe("locality_choosing");
+    expect(await allTickets()).toHaveLength(0);
+    expect(await allPending()).toHaveLength(1);
+    expect((await citizenByPhone(P)).awaitingPendingIntakeId).not.toBeNull();
+    // A later correct answer still mints — the pending water grievance is resolved,
+    // NOT lost or turned into a junk 'other' ticket.
+    const ok = await handleInbound(textMsg(P, "கோலிவாக்கம்"));
+    if (ok.action !== "created") throw new Error("unreachable");
+    expect((await ticketByCode(ok.referenceCode)).ward).toBe("kolivakkam");
+    expect((await ticketByCode(ok.referenceCode)).category).toBe("water");
+  });
+
+  it("after MAX_LOCATION_ATTEMPTS misses, hands the pending row to staff and stops waiting (still NO ticket)", async () => {
+    vi.stubEnv("LOCALITY_FALLBACK", "1");
+    await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
+    // Three unrecognised answers: the first two re-ask, the third gives up.
+    expect((await handleInbound(textMsg(P, "zzqq nowhere 1"))).action).toBe("locality_choosing");
+    expect((await handleInbound(textMsg(P, "zzqq nowhere 2"))).action).toBe("locality_choosing");
+    const giveUp = await handleInbound(textMsg(P, "zzqq nowhere 3"));
+    expect(giveUp.action).toBe("locality_unresolved");
+    // No locality-less ticket; the grievance is kept as a pending row for staff.
     expect(await allTickets()).toHaveLength(0);
     expect(await allPending()).toHaveLength(1);
     expect((await citizenByPhone(P)).awaitingPendingIntakeId).toBeNull();
