@@ -35,14 +35,17 @@ export type TemplateKey =
   | "locality_saved"
   | "locality_not_found";
 
-// First-contact greeting. Explains this is the office's grievance line and — the
-// smooth-onboarding change — primes the citizen to say the PROBLEM *and* their
-// AREA in one breath, so matchLocality can locate the message and the separate
-// locality question never has to fire. (What the number does — not a menu.)
+// First-contact welcome. IMPORTANT: it fires AFTER the grievance has been
+// processed (a bare greeting on its own gets the non_grievance nudge, not this),
+// so it must NOT instruct the citizen to "send your problem and area" — they just
+// did, and are already getting a TN or a locality question. An earlier reword did
+// exactly that and it read like the bot ignored the message and re-asked for the
+// location it had already captured (live Phone-C finding). Keep it a plain
+// informational welcome: what the line is, and that voice or text both work.
 export function greeting(): string {
   return [
     "வணக்கம்! இது அலுவலகத்தின் புகார் பதிவு எண்.",
-    "உங்கள் பிரச்சினை என்ன, எந்த ஊர்/பகுதி என்பதைத் தமிழில் குரல் பதிவாகவோ எழுத்தாகவோ அனுப்பவும்.",
+    "தமிழில் குரல் பதிவாகவோ எழுத்தாகவோ புகார் அளிக்கலாம்.",
   ].join("\n");
 }
 
