@@ -34,7 +34,13 @@ import {
   isDemoTester,
   localityFallbackEnabled,
 } from "@/lib/config";
-import { matchLocality, filterLocalities, localityById } from "@/lib/locality";
+import {
+  matchLocality,
+  filterLocalities,
+  localityById,
+  topLocalities,
+  LOCALITY_OTHER,
+} from "@/lib/locality";
 import type { NormalizedInbound } from "@/lib/whatsapp/types";
 
 // Ticket statuses that still accept a same-number follow-up attach. A reply to a
@@ -110,12 +116,6 @@ export async function handleInbound(msg: NormalizedInbound): Promise<IntakeOutco
     return { action: "non_grievance" };
   }
 
-  // First contact gets the greeting explaining what the number does. We still
-  // process the grievance they sent in the same message.
-  if (citizen.firstContact) {
-    await sendText(msg.from, t.greeting(), { templateKey: "greeting" });
-  }
-
   // Follow-up within the window attaches to a still-OPEN ticket as a note. A
   // reply to a resolved/closed ticket is a new problem -> falls through to a new
   // ticket instead of reopening a closed one.
@@ -135,7 +135,7 @@ export async function handleInbound(msg: NormalizedInbound): Promise<IntakeOutco
     return { action: "attached", referenceCode: recent.referenceCode };
   }
 
-  return createGrievance(citizen.citizenId, msg);
+  return createGrievance(citizen.citizenId, msg, citizen.firstContact);
 }
 
 // --- helpers -------------------------------------------------------------
@@ -312,17 +312,14 @@ interface PreparedGrievance {
   isEmergency: boolean;
 }
 
-async function createGrievance(citizenId: string, msg: NormalizedInbound): Promise<IntakeOutcome> {
+async function createGrievance(
+  citizenId: string,
+  msg: NormalizedInbound,
+  firstContact: boolean,
+): Promise<IntakeOutcome> {
   // Resolve the grievance first (ASR for voice, fetch the photo) so we know its
   // locality status BEFORE deciding whether a ticket may be created.
   const prep = await prepareGrievance(msg);
-
-  // Voice emergency is only detectable post-ASR. Life-safety wins: point them at
-  // emergency services now. We still record the grievance (mint or pending) so
-  // the office keeps the report.
-  if (prep.isEmergency) {
-    await sendText(msg.from, t.emergencyNotice(), { templateKey: "emergency_notice" });
-  }
 
   // Locate it: a simulator-supplied ward wins; else auto-match the text/transcript;
   // else reuse a locality the citizen gave on an earlier ticket.
@@ -333,12 +330,27 @@ async function createGrievance(citizenId: string, msg: NormalizedInbound): Promi
 
   // Locality-first rule (docs/ideas/locality-first-ticketing.md): when the
   // fallback is on and we STILL don't know where the problem is, we do NOT create
-  // a ticket. Hold the grievance pending and ask the locality first; the ticket
-  // (and its TN) is minted only once we know it. When the fallback is off
-  // (4-ward demo / simulator) a null ward just makes a locality-less ticket, as
-  // before.
-  if (localityFallbackEnabled() && ward === null) {
-    return holdPendingIntake(citizenId, msg.from, prep.fields);
+  // a ticket — the grievance is held pending and we ask the locality first. When
+  // the fallback is off (4-ward demo / simulator) a null ward just makes a
+  // locality-less ticket, as before.
+  const pending = localityFallbackEnabled() && ward === null;
+
+  // First-contact greeting (smooth-onboarding). On the PENDING path the greeting
+  // is folded into the locality list body instead — one bubble, not greeting +
+  // ask stacked — so we only send the standalone hello when a ticket is minting.
+  if (firstContact && !pending) {
+    await sendText(msg.from, t.greeting(), { templateKey: "greeting" });
+  }
+
+  // Voice emergency is only detectable post-ASR. Life-safety wins: point them at
+  // emergency services now. We still record the grievance (mint or pending) so
+  // the office keeps the report.
+  if (prep.isEmergency) {
+    await sendText(msg.from, t.emergencyNotice(), { templateKey: "emergency_notice" });
+  }
+
+  if (pending) {
+    return holdPendingIntake(citizenId, msg.from, prep.fields, firstContact);
   }
 
   return mintTicket(citizenId, msg.from, prep.fields, ward);
@@ -522,6 +534,7 @@ async function holdPendingIntake(
   citizenId: string,
   from: string,
   f: GrievanceFields,
+  firstContact: boolean,
 ): Promise<IntakeOutcome> {
   const [row] = await db
     .insert(pendingIntakes)
@@ -546,7 +559,22 @@ async function holdPendingIntake(
     .update(citizens)
     .set({ awaitingPendingIntakeId: row.id })
     .where(eq(citizens.id, citizenId));
-  await sendText(from, t.localityAskFirst(), { templateKey: "locality_ask_first" });
+
+  // Smooth-onboarding B: ask locality as a TAP-OR-SPEAK interactive list, not a
+  // bare open question. Rows are the most likely villages (by booth count) plus an
+  // "my area isn't here" escape. Taps are optional — the citizen can still just
+  // SPEAK their village (voice-first); any spoken/typed answer, or the escape row,
+  // is read by handlePendingLocationAnswer. The greeting is folded into the body
+  // on first contact so a brand-new citizen gets one bubble, not two.
+  await sendInteractiveList(from, {
+    templateKey: "locality_ask_first",
+    body: t.localityFirstListBody(firstContact),
+    buttonText: "பகுதி தேர்வு",
+    rows: [
+      ...topLocalities(9).map((l) => ({ id: l.id, title: l.ta || l.en, description: l.en })),
+      { id: LOCALITY_OTHER, title: t.localityOtherRowTitle() },
+    ],
+  });
   return { action: "pending_location" };
 }
 
@@ -573,6 +601,12 @@ async function handlePendingLocationAnswer(
 
   // A tap on the list we sent carries the locality id directly.
   if (msg.kind === "interactive") {
+    // The "my area isn't here" escape row: don't mint a wrong village — send the
+    // open voice/text ask and keep waiting for their spoken/typed answer.
+    if (msg.interactiveReplyId === LOCALITY_OTHER) {
+      await sendText(msg.from, t.localityAskFirst(), { templateKey: "locality_ask_first" });
+      return { action: "locality_choosing" };
+    }
     const loc = localityById(msg.interactiveReplyId);
     return loc
       ? mintFromPending(msg.from, citizen, pending, loc.id)
