@@ -246,6 +246,26 @@ describe("handleInbound — locality-first ticketing (LOCALITY_FALLBACK on)", ()
     expect(await allPending()).toHaveLength(0);
   });
 
+  it("the '__other__' escape row keeps the row pending (no wrong village minted), then a spoken village mints", async () => {
+    vi.stubEnv("LOCALITY_FALLBACK", "1");
+    const held = await handleInbound(textMsg(P, "தண்ணீர் வரலை"));
+    expect(held.action).toBe("pending_location");
+
+    // Tapping "my area isn't here" must NOT mint a ticket — it re-asks and waits.
+    const escape = await handleInbound(interactiveMsg(P, "__other__"));
+    expect(escape.action).toBe("locality_choosing");
+    expect(await allTickets()).toHaveLength(0);
+    expect(await allPending()).toHaveLength(1);
+    expect((await citizenByPhone(P)).awaitingPendingIntakeId).not.toBeNull();
+
+    // Their spoken/typed village then mints the located ticket as usual.
+    const ans = await handleInbound(textMsg(P, "கோலிவாக்கம்"));
+    if (ans.action !== "created") throw new Error("unreachable");
+    expect((await ticketByCode(ans.referenceCode)).ward).toBe("kolivakkam");
+    expect(await allPending()).toHaveLength(0);
+    expect((await citizenByPhone(P)).awaitingPendingIntakeId).toBeNull();
+  });
+
   it("offers a tap-list and keeps the row pending when the typed name is ambiguous", async () => {
     vi.stubEnv("LOCALITY_FALLBACK", "1");
     await handleInbound(textMsg(P, "தண்ணீர் வரலை"));

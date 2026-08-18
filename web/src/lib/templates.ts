@@ -35,12 +35,14 @@ export type TemplateKey =
   | "locality_saved"
   | "locality_not_found";
 
-// First-contact greeting. Explains this is the office's grievance line and that
-// they can send a voice note in Tamil. (What the number does — not a menu.)
+// First-contact greeting. Explains this is the office's grievance line and — the
+// smooth-onboarding change — primes the citizen to say the PROBLEM *and* their
+// AREA in one breath, so matchLocality can locate the message and the separate
+// locality question never has to fire. (What the number does — not a menu.)
 export function greeting(): string {
   return [
     "வணக்கம்! இது அலுவலகத்தின் புகார் பதிவு எண்.",
-    "உங்கள் பிரச்சினையை தமிழில் குரல் பதிவாகவோ அல்லது எழுத்தாகவோ அனுப்பலாம்.",
+    "உங்கள் பிரச்சினை என்ன, எந்த ஊர்/பகுதி என்பதைத் தமிழில் குரல் பதிவாகவோ எழுத்தாகவோ அனுப்பவும்.",
   ].join("\n");
 }
 
@@ -245,9 +247,29 @@ export function localityAsk(): string {
 // they answer. Invites a VOICE reply (matches the voice-first persona) or text.
 export function localityAskFirst(): string {
   return [
-    "உங்கள் புகார் எங்களுக்கு வந்தது.",
+    "உங்கள் புகாரைப் பெற்றோம்.",
     "இது எந்தப் பகுதியில்? உங்கள் ஊர்/பகுதியின் பெயரைச் சொல்லியோ (voice) எழுதியோ அனுப்பவும்.",
   ].join("\n");
+}
+
+// Body shown above the FIRST-contact locality tap-list (smooth-onboarding B).
+// Frames the list as "tap OR say your village" — taps are optional, voice stays
+// primary for the voice-first user. When it's a brand-new citizen the greeting is
+// folded in here so they get ONE bubble, not greeting + ask stacked.
+export function localityFirstListBody(firstContact: boolean): string {
+  const lead = firstContact
+    ? "வணக்கம்! உங்கள் புகாரைப் பெற்றோம்."
+    : "உங்கள் புகாரைப் பெற்றோம்.";
+  return [
+    lead,
+    "இது எந்தப் பகுதியில்? கீழே உள்ள பட்டியலில் தேர்ந்தெடுக்கவும், அல்லது உங்கள் ஊர்/பகுதியின் பெயரைச் சொல்லியோ (voice) எழுதியோ அனுப்பவும்.",
+  ].join("\n");
+}
+
+// The escape row on that list: "my area isn't here" — a tap sends them the open
+// voice/text ask instead of a wrong village. Kept short (WhatsApp caps rows at 24).
+export function localityOtherRowTitle(): string {
+  return "என் ஊர் இங்கே இல்லை";
 }
 
 // Body shown above the tap-list when the typed name matched several villages.

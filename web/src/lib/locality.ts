@@ -173,6 +173,20 @@ export function matchLocality(text: string | null | undefined): LocalityMatch | 
   return { id: b.loc.id, en: b.loc.en, ta: b.loc.ta, score: Math.min(1, b.score), method: b.method, matched: b.matched };
 }
 
+// Sentinel row id for the first-contact locality tap-list: "my area isn't here".
+// Not a gazetteer id — localityById() returns undefined for it, and intake reads
+// it as "send the open voice/text ask instead of minting a wrong village".
+export const LOCALITY_OTHER = "__other__";
+
+// The most likely localities to offer as taps on the first ask (smooth-onboarding
+// B), ranked by booth count (population proxy) so the biggest villages surface
+// first. A tap is optional — the citizen can always just speak their village.
+export function topLocalities(limit = 9): Locality[] {
+  return LOCALITIES.slice()
+    .sort((a, b) => b.boothCount - a.boothCount || a.en.localeCompare(b.en))
+    .slice(0, limit);
+}
+
 // Look up a locality by its gazetteer id (used by the dashboard label resolver).
 export function localityById(id: string | null | undefined): Locality | undefined {
   if (!id) return undefined;
