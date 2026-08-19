@@ -1,42 +1,87 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { IssueWithTickets } from "@/lib/queries";
-import { CATEGORIES, STATUSES, statusLabel, categoryLabel } from "@/lib/reference";
+import {
+  CATEGORIES,
+  STATUSES,
+  statusLabel,
+  categoryLabel,
+  wardLabel,
+} from "@/lib/reference";
 import { IssueCard } from "./issue-card";
 
+const isOpenStatus = (s: string) => s !== "resolved" && s !== "closed_no_action";
+
 export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
-  const [status, setStatus] = useState<string>("all");
-  const [category, setCategory] = useState<string>("all");
+  // Filters are URL-backed so they're shareable AND so the Insights page can
+  // drill through into a pre-filtered dashboard (e.g. /?locality=uthiramerur).
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  const [status, setStatus] = useState<string>(
+    () => searchParams.get("status") ?? "all",
+  );
+  const [category, setCategory] = useState<string>(
+    () => searchParams.get("category") ?? "all",
+  );
+  const [urgentOnly, setUrgentOnly] = useState<boolean>(
+    () => searchParams.get("urgent") === "1",
+  );
+  const [locality, setLocality] = useState<string | null>(
+    () => searchParams.get("locality"),
+  );
+
+  // Keep the URL mirroring the active filters (replace, never push — filtering
+  // shouldn't stack history entries). Non-personal keys only; safe in the URL.
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (status !== "all") params.set("status", status);
+    if (category !== "all") params.set("category", category);
+    if (urgentOnly) params.set("urgent", "1");
+    if (locality) params.set("locality", locality);
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [status, category, urgentOnly, locality, pathname, router]);
 
   const filtered = useMemo(
     () =>
-      issues.filter(
-        (i) =>
-          (status === "all" || i.status === status) &&
-          (category === "all" || i.category === category),
-      ),
-    [issues, status, category],
+      issues.filter((i) => {
+        const statusMatch =
+          status === "all"
+            ? true
+            : status === "open"
+              ? isOpenStatus(i.status)
+              : i.status === status;
+        const catMatch = category === "all" || i.category === category;
+        const urgentMatch =
+          !urgentOnly || (isOpenStatus(i.status) && i.urgency === "urgent");
+        const localityMatch = !locality || i.ward === locality;
+        return statusMatch && catMatch && urgentMatch && localityMatch;
+      }),
+    [issues, status, category, urgentOnly, locality],
   );
 
   // Received + In progress partition Open (numbers reconcile); Urgent is a
   // cross-cutting flag over the open set. Percentages are of the grand total.
   const stats = useMemo(() => {
-    const isOpen = (s: string) => s !== "resolved" && s !== "closed_no_action";
     const total = issues.length || 1;
     return {
       total: issues.length,
-      open: issues.filter((i) => isOpen(i.status)).length,
+      open: issues.filter((i) => isOpenStatus(i.status)).length,
       received: issues.filter((i) => i.status === "received").length,
       progress: issues.filter((i) => i.status === "in_progress").length,
-      urgent: issues.filter((i) => isOpen(i.status) && i.urgency === "urgent").length,
+      urgent: issues.filter(
+        (i) => isOpenStatus(i.status) && i.urgency === "urgent",
+      ).length,
       pct: (n: number) => Math.round((n / total) * 100),
     };
   }, [issues]);
 
-  const isOpen = (s: string) => s !== "resolved" && s !== "closed_no_action";
-  const activeIssues = filtered.filter((i) => isOpen(i.status));
-  const doneIssues = filtered.filter((i) => !isOpen(i.status));
+  const activeIssues = filtered.filter((i) => isOpenStatus(i.status));
+  const doneIssues = filtered.filter((i) => !isOpenStatus(i.status));
 
   return (
     <div>
@@ -49,6 +94,9 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
           pct={stats.pct(stats.open)}
           tone="teal"
           icon={<IconOpen />}
+          active={status === "open"}
+          ariaLabel="Show only open issues"
+          onClick={() => setStatus((s) => (s === "open" ? "all" : "open"))}
         />
         <StatCard
           label="Received"
@@ -57,6 +105,7 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
           tone="received"
           icon={<IconInbox />}
           active={status === "received"}
+          ariaLabel="Filter to received issues"
           onClick={() => setStatus((s) => (s === "received" ? "all" : "received"))}
         />
         <StatCard
@@ -66,6 +115,7 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
           tone="progress"
           icon={<IconProgress />}
           active={status === "in_progress"}
+          ariaLabel="Filter to in-progress issues"
           onClick={() =>
             setStatus((s) => (s === "in_progress" ? "all" : "in_progress"))
           }
@@ -76,6 +126,9 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
           pct={stats.pct(stats.urgent)}
           tone="danger"
           icon={<IconUrgent />}
+          active={urgentOnly}
+          ariaLabel="Show only urgent open issues"
+          onClick={() => setUrgentOnly((v) => !v)}
         />
       </div>
 
@@ -84,6 +137,7 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
         <FilterGroup label="Status">
           {[
             { key: "all", label: "All" },
+            { key: "open", label: "Open" },
             ...STATUSES.map((s) => ({ key: s, label: statusLabel(s).en })),
           ].map((o) => (
             <FilterPill
@@ -111,6 +165,27 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
           ))}
         </FilterGroup>
       </div>
+
+      {/* Locality drill-in chip — set when arriving from Insights (?locality=…).
+          There are 130 localities, far too many for a pill row, so the active
+          one shows as a single dismissable chip instead. */}
+      {locality && (
+        <div className="mb-4 flex items-center gap-2">
+          <span className="inline-flex items-center gap-2 rounded-full border border-teal/40 bg-teal-tint px-3 py-1 text-xs font-medium text-teal">
+            Locality: {wardLabel(locality).en}
+            <button
+              type="button"
+              onClick={() => setLocality(null)}
+              aria-label={`Clear locality filter ${wardLabel(locality).en}`}
+              className="flex h-4 w-4 cursor-pointer items-center justify-center rounded-full text-teal transition-colors hover:bg-teal hover:text-[color:var(--background)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+            >
+              <svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
+                <path d="M2 2l6 6M8 2l-6 6" />
+              </svg>
+            </button>
+          </span>
+        </div>
+      )}
 
       {filtered.length === 0 ? (
         <EmptyState
@@ -179,6 +254,7 @@ function StatCard({
   tone,
   icon,
   active,
+  ariaLabel,
   onClick,
 }: {
   label: string;
@@ -187,6 +263,7 @@ function StatCard({
   tone: keyof typeof TONES;
   icon: React.ReactNode;
   active?: boolean;
+  ariaLabel?: string;
   onClick?: () => void;
 }) {
   const t = TONES[tone];
@@ -238,6 +315,7 @@ function StatCard({
       type="button"
       onClick={onClick}
       aria-pressed={active}
+      aria-label={ariaLabel ?? label}
       className={`${base} ${skin} cursor-pointer hover:border-teal/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]`}
     >
       {inner}
