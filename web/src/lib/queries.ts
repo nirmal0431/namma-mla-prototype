@@ -284,8 +284,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // The window bounds for a preset, in IST wall-clock, returned as UTC instants.
 // Date.UTC handles month/day under- and overflow (e.g. day 1 of "next month",
 // or a negative day rolling into the previous month), so the arithmetic stays
-// simple and correct across boundaries.
-function periodRange(preset: PeriodPreset): { start: Date; end: Date; label: string } {
+// simple and correct across boundaries. Exported for unit testing the date math.
+export function periodRange(preset: PeriodPreset): { start: Date; end: Date; label: string } {
   const ist = new Date(Date.now() + IST_OFFSET_MS); // IST wall-clock in UTC fields
   const y = ist.getUTCFullYear();
   const m = ist.getUTCMonth();
