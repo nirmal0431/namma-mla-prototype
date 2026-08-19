@@ -4,7 +4,7 @@
 // pre-sorted: urgent first, then oldest first (the age of the oldest open issue
 // is the thing a staffer is judged on). Tickets are grouped under their issue.
 
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { db } from "@/db";
 import {
   issues,
@@ -241,5 +241,167 @@ export async function getOfficeIntelligence(): Promise<OfficeIntelligence> {
     medianFirstResponseDays,
     wards,
     unassignedIssues,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Reports — the dated MLA credit brief (see docs/ideas/reports-mla-brief.md).
+//
+// Where getOfficeIntelligence() answers "all-time, right now", this answers
+// "what did the office DO in THIS window". Additive credit framing only — every
+// number is work done in the period; deliberately NO week-vs-week deltas (a
+// comparison that can go negative would betray the credit-only, never-red ethos).
+// Read-only over existing tables — no migration. Windows are Mon–Sun / calendar
+// months in IST (the office's wall clock), computed from UTC timestamps.
+// ---------------------------------------------------------------------------
+
+export const PERIOD_PRESETS = [
+  "this_week",
+  "last_week",
+  "this_month",
+  "last_month",
+] as const;
+export type PeriodPreset = (typeof PERIOD_PRESETS)[number];
+
+export type PeriodReport = {
+  preset: PeriodPreset;
+  label: string; // "This week"
+  start: Date; // inclusive
+  end: Date; // exclusive
+  received: number; // tickets (reports) created in the window
+  newIssues: number; // distinct issues first opened in the window
+  duplicatesFolded: number; // repeat reports folded = received − newIssues
+  actedOn: number; // distinct issues moved off "received" in the window
+  resolved: number; // distinct issues resolved in the window
+  localityCount: number; // distinct localities that reported in the window
+  topLocalities: { key: string; reports: number }[]; // top 3 by window reports
+  loudestCluster: { category: string; summary: string; reports: number } | null;
+};
+
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// The window bounds for a preset, in IST wall-clock, returned as UTC instants.
+// Date.UTC handles month/day under- and overflow (e.g. day 1 of "next month",
+// or a negative day rolling into the previous month), so the arithmetic stays
+// simple and correct across boundaries.
+function periodRange(preset: PeriodPreset): { start: Date; end: Date; label: string } {
+  const ist = new Date(Date.now() + IST_OFFSET_MS); // IST wall-clock in UTC fields
+  const y = ist.getUTCFullYear();
+  const m = ist.getUTCMonth();
+  const d = ist.getUTCDate();
+  const daysSinceMon = (ist.getUTCDay() + 6) % 7; // Mon = 0 … Sun = 6
+  const istMidnightUtc = (yy: number, mm: number, dd: number) =>
+    new Date(Date.UTC(yy, mm, dd) - IST_OFFSET_MS);
+
+  switch (preset) {
+    case "this_week": {
+      const start = istMidnightUtc(y, m, d - daysSinceMon);
+      return { start, end: new Date(start.getTime() + 7 * DAY_MS), label: "This week" };
+    }
+    case "last_week": {
+      const thisStart = istMidnightUtc(y, m, d - daysSinceMon);
+      return {
+        start: new Date(thisStart.getTime() - 7 * DAY_MS),
+        end: thisStart,
+        label: "Last week",
+      };
+    }
+    case "this_month": {
+      return {
+        start: istMidnightUtc(y, m, 1),
+        end: istMidnightUtc(y, m + 1, 1),
+        label: "This month",
+      };
+    }
+    case "last_month": {
+      return {
+        start: istMidnightUtc(y, m - 1, 1),
+        end: istMidnightUtc(y, m, 1),
+        label: "Last month",
+      };
+    }
+  }
+}
+
+export function isPeriodPreset(v: string | null | undefined): v is PeriodPreset {
+  return !!v && (PERIOD_PRESETS as readonly string[]).includes(v);
+}
+
+export async function getPeriodReport(
+  preset: PeriodPreset = "this_week",
+): Promise<PeriodReport> {
+  const { start, end, label } = periodRange(preset);
+
+  const [windowTickets, windowEvents, allIssues] = await Promise.all([
+    db
+      .select()
+      .from(tickets)
+      .where(and(gte(tickets.createdAt, start), lt(tickets.createdAt, end))),
+    db
+      .select()
+      .from(statusEvents)
+      .where(
+        and(gte(statusEvents.createdAt, start), lt(statusEvents.createdAt, end)),
+      ),
+    db.select().from(issues),
+  ]);
+
+  const received = windowTickets.length;
+  const newIssues = allIssues.filter(
+    (i) => i.createdAt >= start && i.createdAt < end,
+  ).length;
+  const duplicatesFolded = Math.max(0, received - newIssues);
+
+  // Resolutions / first actions are reconstructed from the append-only event
+  // log, keyed by the event's own timestamp so they land in the right window.
+  const resolved = new Set(
+    windowEvents.filter((e) => e.toStatus === "resolved").map((e) => e.issueId),
+  ).size;
+  const actedOn = new Set(
+    windowEvents.filter((e) => e.toStatus !== "received").map((e) => e.issueId),
+  ).size;
+
+  // Locality + loudest-cluster tallies over the window's reports only.
+  const byWard = new Map<string, number>();
+  const byIssue = new Map<string, number>();
+  for (const t of windowTickets) {
+    if (t.ward) byWard.set(t.ward, (byWard.get(t.ward) ?? 0) + 1);
+    if (t.issueId) byIssue.set(t.issueId, (byIssue.get(t.issueId) ?? 0) + 1);
+  }
+
+  const topLocalities = [...byWard.entries()]
+    .map(([key, reports]) => ({ key, reports }))
+    .sort((a, b) => b.reports - a.reports)
+    .slice(0, 3);
+
+  let loudestCluster: PeriodReport["loudestCluster"] = null;
+  if (byIssue.size > 0) {
+    const [loudId, reports] = [...byIssue.entries()].reduce((a, b) =>
+      b[1] > a[1] ? b : a,
+    );
+    const issue = allIssues.find((i) => i.id === loudId);
+    if (issue) {
+      loudestCluster = {
+        category: issue.category,
+        summary: issue.summary,
+        reports,
+      };
+    }
+  }
+
+  return {
+    preset,
+    label,
+    start,
+    end,
+    received,
+    newIssues,
+    duplicatesFolded,
+    actedOn,
+    resolved,
+    localityCount: byWard.size,
+    topLocalities,
+    loudestCluster,
   };
 }
