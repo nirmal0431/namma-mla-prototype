@@ -4,6 +4,7 @@ import { listIssues, listPendingIntakes } from "@/lib/queries";
 import { ageInDays } from "@/lib/reference";
 import { IssuesBoard } from "@/components/issues-board";
 import { PendingLocationQueue } from "@/components/pending-location-queue";
+import { ConnectionBanner } from "@/components/connection-banner";
 import { Sidebar } from "@/components/sidebar";
 import { MobileNav } from "@/components/mobile-nav";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -74,6 +75,8 @@ export default async function DashboardPage() {
         </header>
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-6 lg:px-8">
+          <ConnectionBanner />
+
           <div className="animate-rise mb-5 flex items-center gap-2.5 rounded-xl border border-gold-dark/25 bg-gold-tint px-4 py-2.5">
             <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gold-dark/15 text-gold-dark">
               <IconInfo />

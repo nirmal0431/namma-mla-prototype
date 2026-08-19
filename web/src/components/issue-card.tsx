@@ -221,17 +221,29 @@ function StatusPill({ tone, label }: { tone: string; label: string }) {
   );
 }
 
+// Small inline spinner for in-flight server actions (status change, reply send).
+function Spinner() {
+  return (
+    <svg className="animate-spin" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M8 1.5a6.5 6.5 0 1 0 6.5 6.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function StatusControls({ issue }: { issue: IssueWithTickets }) {
   const [pending, start] = useTransition();
   const [choosingReason, setChoosingReason] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   function apply(status: string, reason?: string) {
     setError(null);
+    setBusy(status);
     start(async () => {
       const res = await setIssueStatus(issue.id, status, reason ?? null);
       if (!res.ok) setError(res.error ?? "Failed");
       else setChoosingReason(false);
+      setBusy(null);
     });
   }
 
@@ -256,7 +268,10 @@ function StatusControls({ issue }: { issue: IssueWithTickets }) {
                   : "border border-border bg-surface text-foreground hover:bg-teal-tint")
               }
             >
-              {label.en}
+              <span className="inline-flex items-center gap-1.5">
+                {busy === s && <Spinner />}
+                {label.en}
+              </span>
             </button>
           );
         })}
@@ -661,16 +676,19 @@ function TicketItem({ ticket, canSplit }: { ticket: TicketRow; canSplit: boolean
 // (e.g. Meta's 24h reply window closed) shows inline after sending.
 function CannedReplies({ ticketId }: { ticketId: string }) {
   const [pending, start] = useTransition();
+  const [sending, setSending] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   function send(key: string, label: string) {
     setError(null);
     setSent(null);
+    setSending(label);
     start(async () => {
       const res = await sendCannedReply(ticketId, key);
       if (res.ok) setSent(label);
       else setError(res.error ?? "Failed to send");
+      setSending(null);
     });
   }
 
@@ -685,11 +703,22 @@ function CannedReplies({ ticketId }: { ticketId: string }) {
             onClick={() => send(r.key, r.label)}
             className="min-h-[32px] cursor-pointer rounded-md border border-border bg-surface px-2 py-1 text-xs text-foreground transition-colors hover:bg-teal-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
           >
-            {r.label}
+            <span className="inline-flex items-center gap-1.5">
+              {sending === r.label && <Spinner />}
+              {r.label}
+            </span>
           </button>
         ))}
       </div>
-      {sent && <p className="mt-1 text-[11px] text-teal-dark">Sent: {sent}</p>}
+      {sending && <p className="mt-1 text-[11px] text-muted">Sending: {sending}…</p>}
+      {sent && (
+        <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-teal-dark">
+          <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M3.5 8.5 6.5 11.5 12.5 5" />
+          </svg>
+          Sent: {sent}
+        </p>
+      )}
       {error && <p className="mt-1 text-[11px] text-[var(--danger)]">{error}</p>}
     </div>
   );
