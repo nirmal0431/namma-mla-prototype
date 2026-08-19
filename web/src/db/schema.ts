@@ -14,8 +14,19 @@ import {
   doublePrecision,
   integer,
   timestamp,
+  jsonb,
   index,
 } from "drizzle-orm/pg-core";
+
+// Facts the semantic-intake classifier extracts from a grievance (A1). Stored
+// as jsonb on tickets/pending_intakes; null when the keyword fallback ran (it
+// extracts nothing). Every field is best-effort and may be null.
+export interface GrievanceFacts {
+  what: string | null;
+  where: string | null;
+  sinceWhen: string | null;
+  severity: string | null;
+}
 
 // --- Citizen -------------------------------------------------------------
 // One person, identified by phone number. consent_given_at stays null in the
@@ -89,6 +100,10 @@ export const tickets = pgTable(
     category: text("category").notNull(),
     categorySource: text("category_source").notNull().default("auto"), // auto | staff
     urgency: text("urgency").notNull().default("normal"),
+    // Semantic intake (A1): the classifier's one-line summary + extracted facts.
+    // Null when the keyword fallback ran (INTAKE_LLM off, or the model failed).
+    aiSummary: text("ai_summary"),
+    aiFacts: jsonb("ai_facts").$type<GrievanceFacts>(),
     status: text("status").notNull().default("received"),
     closeReason: text("close_reason"),
     ward: text("ward"), // WardKey; free text in the PRD sketch, fixed list here
@@ -193,6 +208,10 @@ export const pendingIntakes = pgTable(
     imageCaption: text("image_caption"),
     category: text("category").notNull(),
     urgency: text("urgency").notNull().default("normal"),
+    // Semantic intake (A1): carried through the pending path so a held grievance
+    // keeps its classifier summary/facts when it's finally minted into a ticket.
+    aiSummary: text("ai_summary"),
+    aiFacts: jsonb("ai_facts").$type<GrievanceFacts>(),
     needsReview: boolean("needs_review").notNull().default(false),
     truncated: boolean("truncated").notNull().default(false),
     // How many times the citizen has answered the locality question without a

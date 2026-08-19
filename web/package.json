@@ -16,11 +16,13 @@
     "harden": "tsx scripts/harden.ts",
     "verify": "tsx scripts/verify.ts",
     "simulate": "tsx scripts/simulate-inbound.ts",
+    "eval:categorize": "tsx scripts/eval-categorize.ts",
     "demo": "tsx scripts/demo.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@google/genai": "^2.17.1",
     "drizzle-orm": "^0.45.2",
     "next": "16.3.0",
     "postgres": "^3.4.9",
