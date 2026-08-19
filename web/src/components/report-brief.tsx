@@ -23,13 +23,15 @@ const PRESET_LABEL: Record<PeriodPreset, string> = {
   last_month: "Last month",
 };
 
-// Credit-tile hues, matched to the Insights ledger so the two screens read as one
-// system. Blue/teal/violet/green, tiles only — never the severity rail.
-const TILE = {
-  received: { from: "#4f93ff", to: "#3566d6", glow: "rgba(76,141,255,0.42)" },
-  acted: { from: "#a284f7", to: "#6b3fe0", glow: "rgba(139,92,246,0.42)" },
-  resolved: { from: "#4ade80", to: "#16a34a", glow: "rgba(34,197,94,0.42)" },
-  folded: { from: "#2fd6c2", to: "#0e8f83", glow: "rgba(22,184,166,0.4)" },
+// Flat, reserved-palette credit tiles — matched to the redesigned dashboard and
+// Insights so the three screens read as one system. Teal family for the
+// throughput numbers; Resolved keeps the proud resolved-green. Tiles only,
+// never the severity rail.
+const TILE_HUE = {
+  received: "var(--teal)",
+  acted: "var(--teal)",
+  resolved: "var(--status-resolved)",
+  folded: "var(--teal)",
 } as const;
 
 // IST wall-clock date label for the window bounds. `end` is exclusive, so the
@@ -63,6 +65,7 @@ export function ReportBrief({ report }: { report: PeriodReport }) {
   } = report;
   const lastDay = new Date(end.getTime() - 1);
   const quiet = received === 0;
+  const accent = quiet ? "var(--status-resolved)" : "var(--teal)";
 
   return (
     <div className="flex flex-col gap-6">
@@ -95,30 +98,41 @@ export function ReportBrief({ report }: { report: PeriodReport }) {
         })}
       </div>
 
-      {/* Deterministic one-line brief — no LLM, so it can never invent a number
-          in front of the MLA. */}
-      <div>
-        <h2 className="font-display text-xl font-semibold leading-tight text-foreground">
-          {label}
-          <span className="ml-2 text-sm font-normal text-muted">
+      {/* Elevated brief card — the deterministic one-liner (no LLM, so it can
+          never invent a number in front of the MLA) is the artifact the MLA
+          reads first, so it gets its own card. Teal accent normally; the proud
+          resolved-green on a quiet window so a slow week reads as CALM, never as
+          failure — the credit-only, never-red ethos. */}
+      <div
+        className="rounded-2xl border border-border bg-surface p-5 shadow-[var(--shadow-card)] sm:p-6"
+        style={{ borderLeftWidth: "4px", borderLeftColor: accent }}
+      >
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <span
+            className="text-[10px] font-semibold uppercase tracking-[0.14em]"
+            style={{ color: accent }}
+          >
+            {label}
+          </span>
+          <span className="h-[3px] w-[3px] rounded-full bg-muted" aria-hidden />
+          <span className="text-xs tabular-nums text-muted">
             {fmtDay(start)} – {fmtDay(lastDay)}
           </span>
-        </h2>
-        <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted">
+        </div>
+        <p className="font-display text-xl font-medium leading-snug text-foreground sm:text-[22px]">
           {quiet ? (
-            <>No new reports reached the office in this period.</>
+            "No new reports reached the office in this period."
           ) : (
             <>
-              Your office heard <strong className="text-foreground">{plural(received, "report", "reports")}</strong>{" "}
+              Your office heard{" "}
+              <strong className="font-semibold">{plural(received, "report", "reports")}</strong>{" "}
               across{" "}
-              <strong className="text-foreground">
+              <strong className="font-semibold">
                 {plural(localityCount, "locality", "localities")}
               </strong>
               {resolved > 0 ? (
                 <>
-                  {" "}
-                  and resolved{" "}
-                  <strong className="text-foreground">{resolved}</strong>.
+                  , and resolved <strong className="font-semibold">{resolved}</strong>.
                 </>
               ) : (
                 <>.</>
@@ -126,6 +140,12 @@ export function ReportBrief({ report }: { report: PeriodReport }) {
             </>
           )}
         </p>
+        {quiet && (
+          <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-muted">
+            A quiet week is a good week — nothing new came in. Anything already in
+            progress from earlier periods still shows on the dashboard.
+          </p>
+        )}
       </div>
 
       {/* Credit tiles — additive, work DONE in the window, no deltas. */}
@@ -241,25 +261,29 @@ function CreditTile({
   sub,
   icon,
 }: {
-  tone: keyof typeof TILE;
+  tone: keyof typeof TILE_HUE;
   value: number;
   label: string;
   sub: string;
   icon: React.ReactNode;
 }) {
-  const t = TILE[tone];
+  const hue = TILE_HUE[tone];
   return (
     <div className="rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
       <span
-        className="flex h-12 w-12 items-center justify-center rounded-[14px] text-white"
+        className="flex h-12 w-12 items-center justify-center rounded-[14px] [&>svg]:h-[22px] [&>svg]:w-[22px]"
         style={{
-          backgroundImage: `linear-gradient(155deg, ${t.from}, ${t.to})`,
-          boxShadow: `0 8px 18px -6px ${t.glow}, inset 0 1px 0 rgba(255,255,255,0.28)`,
+          backgroundColor: `color-mix(in srgb, ${hue} 16%, var(--surface))`,
+          color: hue,
         }}
       >
         {icon}
       </span>
-      <p className="mt-3 font-display text-3xl font-semibold leading-none tabular-nums text-foreground">
+      {/* A zero recedes (muted) so a quiet window reads calm, not empty-broken. */}
+      <p
+        className="mt-3 font-display text-3xl font-semibold leading-none tabular-nums"
+        style={{ color: value === 0 ? "var(--muted)" : "var(--foreground)" }}
+      >
         {value}
       </p>
       <p className="mt-1.5 text-sm font-medium text-foreground">{label}</p>
@@ -268,37 +292,35 @@ function CreditTile({
   );
 }
 
-// --- Icons (bold filled glyphs, white on the gradient tile) -----------------
+// --- Icons (stroke glyphs, inherit the tile hue via currentColor) -----------
 
 function IconInbox() {
   return (
-    <svg width="23" height="23" viewBox="0 0 24 24" fill="#fff" aria-hidden>
-      <path d="M6.6 4.4a1.6 1.6 0 0 1 1.5-1.1h7.8a1.6 1.6 0 0 1 1.5 1.1l2.2 7.5v4.9a2 2 0 0 1-2 2H6.4a2 2 0 0 1-2-2v-4.9Z" />
-      <path d="M4.6 12.2h4.1l1 2h4.6l1-2h4.1" fill="none" stroke="rgba(0,0,0,0.24)" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 13h4l1.5 3h5L16 13h4M5 13l2-7h10l2 7v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2Z" />
     </svg>
   );
 }
 function IconLayers() {
   return (
-    <svg width="23" height="23" viewBox="0 0 24 24" fill="#fff" aria-hidden>
-      <path d="M12 3.2 21 8l-9 4.8L3 8Z" />
-      <path d="M3 12.4 12 17.2l9-4.8" fill="none" stroke="rgba(0,0,0,0.26)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M3 16.2 12 21l9-4.8" fill="none" stroke="rgba(0,0,0,0.26)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 3 21 8l-9 5-9-5Z" />
+      <path d="M3 12l9 5 9-5M3 16l9 5 9-5" />
     </svg>
   );
 }
 function IconBolt() {
   return (
-    <svg width="23" height="23" viewBox="0 0 24 24" fill="#fff" aria-hidden>
-      <path d="M13.2 2.3 5.4 13.1a.9.9 0 0 0 .73 1.43h4.02l-1.2 7.06a.6.6 0 0 0 1.08.44l7.86-10.83a.9.9 0 0 0-.73-1.43h-4.05l1.2-6.98a.6.6 0 0 0-1.09-.42Z" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
     </svg>
   );
 }
 function IconCheck() {
   return (
-    <svg width="23" height="23" viewBox="0 0 24 24" fill="#fff" aria-hidden>
-      <circle cx="12" cy="12" r="9.4" />
-      <path d="M7.8 12.3 10.7 15.2 16.4 8.9" fill="none" stroke="rgba(0,0,0,0.34)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="12" cy="12" r="9.2" />
+      <path d="M8 12.3 10.9 15.2 16.4 8.9" />
     </svg>
   );
 }
