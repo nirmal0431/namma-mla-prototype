@@ -10,14 +10,15 @@ import Link from "next/link";
 import type { OfficeIntelligence } from "@/lib/queries";
 import { categoryLabel, wardLabel } from "@/lib/reference";
 
-// Ledger tile hues. Reuse the dashboard's saturated-gradient icon-tile look, but
-// these live only here and never touch the severity rail. Green for "resolved"
-// is the proudest number; the rest are neutral/positive teal-family tones.
-const TILE = {
-  reports: { from: "#4f93ff", to: "#3566d6", base: "#4c8dff", glow: "rgba(76,141,255,0.42)" },
-  consolidated: { from: "#2fd6c2", to: "#0e8f83", base: "#16b8a6", glow: "rgba(22,184,166,0.4)" },
-  acted: { from: "#a284f7", to: "#6b3fe0", base: "#8b5cf6", glow: "rgba(139,92,246,0.42)" },
-  resolved: { from: "#4ade80", to: "#16a34a", base: "#22c55e", glow: "rgba(34,197,94,0.42)" },
+// Flat, reserved-palette ledger tiles — matched to the redesigned dashboard: a
+// soft tinted icon square, no gradient/glow, never the severity rail. Teal family
+// for the input/throughput numbers; Resolved keeps the proud resolved-green
+// (already a status token), so the proudest number still stands out honestly.
+const TILE_HUE = {
+  reports: "var(--teal)",
+  consolidated: "var(--teal)",
+  acted: "var(--teal)",
+  resolved: "var(--status-resolved)",
 } as const;
 
 export function OfficeIntelligenceView({ data }: { data: OfficeIntelligence }) {
@@ -96,9 +97,20 @@ export function OfficeIntelligenceView({ data }: { data: OfficeIntelligence }) {
         />
 
         {data.wards.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-border bg-surface/40 px-4 py-10 text-center text-sm text-muted">
-            No locality-tagged reports yet.
-          </p>
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border bg-surface/40 px-6 py-12 text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-tint text-teal [&>svg]:h-6 [&>svg]:w-6">
+              <IconPin />
+            </span>
+            <div>
+              <p className="font-display text-lg font-semibold text-foreground">
+                No reports yet
+              </p>
+              <p className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-muted">
+                Insights build as citizens write in — locality pressure and the
+                loudest problems appear once the first reports land.
+              </p>
+            </div>
+          </div>
         ) : (
           <ul className="flex flex-col gap-3">
             {data.wards.map((w, idx) => {
@@ -120,11 +132,16 @@ export function OfficeIntelligenceView({ data }: { data: OfficeIntelligence }) {
                     className="group block rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-card)] transition-colors hover:border-teal/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] sm:p-5"
                   >
                   <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      <p className="font-display text-lg font-semibold leading-tight text-foreground">
-                        {ward.en}
-                      </p>
-                      <p className="font-tamil text-xs text-muted">{ward.ta}</p>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-xs font-semibold tabular-nums text-muted">
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="font-display text-lg font-semibold leading-tight text-foreground">
+                          {ward.en}
+                        </p>
+                        <p className="font-tamil text-xs text-muted">{ward.ta}</p>
+                      </div>
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="font-display text-2xl font-semibold leading-none tabular-nums text-foreground">
@@ -219,7 +236,7 @@ function LedgerTile({
   icon,
   href,
 }: {
-  tone: keyof typeof TILE;
+  tone: keyof typeof TILE_HUE;
   value: number;
   label: string;
   sub: string;
@@ -229,14 +246,14 @@ function LedgerTile({
   // rest are honest static readouts of an aggregate with no single filter.
   href?: string;
 }) {
-  const t = TILE[tone];
+  const hue = TILE_HUE[tone];
   const inner = (
     <>
       <span
-        className="flex h-12 w-12 items-center justify-center rounded-[14px] text-white"
+        className="flex h-12 w-12 items-center justify-center rounded-[14px] [&>svg]:h-[22px] [&>svg]:w-[22px]"
         style={{
-          backgroundImage: `linear-gradient(155deg, ${t.from}, ${t.to})`,
-          boxShadow: `0 8px 18px -6px ${t.glow}, inset 0 1px 0 rgba(255,255,255,0.28)`,
+          backgroundColor: `color-mix(in srgb, ${hue} 16%, var(--surface))`,
+          color: hue,
         }}
       >
         {icon}
@@ -286,37 +303,43 @@ function formatDays(days: number): string {
   return `${n} day${rounded === 1 ? "" : "s"}`;
 }
 
-// --- Icons (bold filled glyphs, white on the gradient tile) -----------------
+// --- Icons (stroke glyphs, inherit the tile hue via currentColor) -----------
 
 function IconInbox() {
   return (
-    <svg width="23" height="23" viewBox="0 0 24 24" fill="#fff" aria-hidden>
-      <path d="M6.6 4.4a1.6 1.6 0 0 1 1.5-1.1h7.8a1.6 1.6 0 0 1 1.5 1.1l2.2 7.5v4.9a2 2 0 0 1-2 2H6.4a2 2 0 0 1-2-2v-4.9Z" />
-      <path d="M4.6 12.2h4.1l1 2h4.6l1-2h4.1" fill="none" stroke="rgba(0,0,0,0.24)" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 13h4l1.5 3h5L16 13h4M5 13l2-7h10l2 7v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2Z" />
     </svg>
   );
 }
 function IconLayers() {
   return (
-    <svg width="23" height="23" viewBox="0 0 24 24" fill="#fff" aria-hidden>
-      <path d="M12 3.2 21 8l-9 4.8L3 8Z" />
-      <path d="M3 12.4 12 17.2l9-4.8" fill="none" stroke="rgba(0,0,0,0.26)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M3 16.2 12 21l9-4.8" fill="none" stroke="rgba(0,0,0,0.26)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 3 21 8l-9 5-9-5Z" />
+      <path d="M3 12l9 5 9-5M3 16l9 5 9-5" />
     </svg>
   );
 }
 function IconBolt() {
   return (
-    <svg width="23" height="23" viewBox="0 0 24 24" fill="#fff" aria-hidden>
-      <path d="M13.2 2.3 5.4 13.1a.9.9 0 0 0 .73 1.43h4.02l-1.2 7.06a.6.6 0 0 0 1.08.44l7.86-10.83a.9.9 0 0 0-.73-1.43h-4.05l1.2-6.98a.6.6 0 0 0-1.09-.42Z" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
     </svg>
   );
 }
 function IconCheck() {
   return (
-    <svg width="23" height="23" viewBox="0 0 24 24" fill="#fff" aria-hidden>
-      <circle cx="12" cy="12" r="9.4" />
-      <path d="M7.8 12.3 10.7 15.2 16.4 8.9" fill="none" stroke="rgba(0,0,0,0.34)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="12" cy="12" r="9.2" />
+      <path d="M8 12.3 10.9 15.2 16.4 8.9" />
+    </svg>
+  );
+}
+function IconPin() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11Z" />
+      <circle cx="12" cy="10" r="2.4" />
     </svg>
   );
 }
