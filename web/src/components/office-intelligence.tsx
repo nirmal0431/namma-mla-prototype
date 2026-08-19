@@ -6,6 +6,7 @@
 // share/export control anywhere — the privacy is structural, which is the whole
 // reassurance the pitch turns on (see CONTEXT.md).
 
+import Link from "next/link";
 import type { OfficeIntelligence } from "@/lib/queries";
 import { categoryLabel, wardLabel } from "@/lib/reference";
 
@@ -61,6 +62,7 @@ export function OfficeIntelligenceView({ data }: { data: OfficeIntelligence }) {
             label="Resolved"
             sub="closed for the citizen"
             icon={<IconCheck />}
+            href="/?status=resolved"
           />
         </div>
 
@@ -103,9 +105,17 @@ export function OfficeIntelligenceView({ data }: { data: OfficeIntelligence }) {
               return (
                 <li
                   key={w.key}
-                  className="animate-rise rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-card)] sm:p-5"
+                  className="animate-rise"
                   style={{ animationDelay: `${Math.min(idx, 6) * 45}ms` }}
                 >
+                  {/* The row drills into the dashboard filtered to this
+                      locality — "where's the pressure" → click → see the
+                      actual reports behind the number. */}
+                  <Link
+                    href={`/?locality=${encodeURIComponent(w.key)}`}
+                    aria-label={`View ${w.totalReports} report${w.totalReports === 1 ? "" : "s"} from ${ward.en} on the dashboard`}
+                    className="group block rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-card)] transition-colors hover:border-teal/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] sm:p-5"
+                  >
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
                       <p className="font-display text-lg font-semibold leading-tight text-foreground">
@@ -151,6 +161,12 @@ export function OfficeIntelligenceView({ data }: { data: OfficeIntelligence }) {
                       </span>
                     </div>
                   )}
+
+                  <p className="mt-3 flex items-center gap-1 text-[11px] font-medium text-teal opacity-0 transition-opacity group-hover:opacity-100">
+                    View reports
+                    <span className="transition-transform group-hover:translate-x-0.5" aria-hidden>→</span>
+                  </p>
+                  </Link>
                 </li>
               );
             })}
@@ -198,16 +214,21 @@ function LedgerTile({
   label,
   sub,
   icon,
+  href,
 }: {
   tone: keyof typeof TILE;
   value: number;
   label: string;
   sub: string;
   icon: React.ReactNode;
+  // When set, the tile drills into the dashboard filtered to this slice. Only
+  // tiles that map cleanly to a single filter are linked (e.g. Resolved); the
+  // rest are honest static readouts of an aggregate with no single filter.
+  href?: string;
 }) {
   const t = TILE[tone];
-  return (
-    <div className="rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
+  const inner = (
+    <>
       <span
         className="flex h-12 w-12 items-center justify-center rounded-[14px] text-white"
         style={{
@@ -222,7 +243,24 @@ function LedgerTile({
       </p>
       <p className="mt-1.5 text-sm font-medium text-foreground">{label}</p>
       <p className="mt-0.5 text-[11px] text-muted">{sub}</p>
-    </div>
+    </>
+  );
+
+  const box = "rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-card)]";
+
+  if (!href) return <div className={box}>{inner}</div>;
+  return (
+    <Link
+      href={href}
+      aria-label={`View ${value} ${label.toLowerCase()} on the dashboard`}
+      className={`group block ${box} transition-colors hover:border-teal/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]`}
+    >
+      {inner}
+      <p className="mt-2 flex items-center gap-1 text-[11px] font-medium text-teal opacity-0 transition-opacity group-hover:opacity-100">
+        View reports
+        <span className="transition-transform group-hover:translate-x-0.5" aria-hidden>→</span>
+      </p>
+    </Link>
   );
 }
 
