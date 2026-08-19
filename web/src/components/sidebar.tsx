@@ -1,10 +1,12 @@
 "use client";
 
 // Slim, HONEST rail. We never render fake routes an MLA could dead-click in a
-// live demo — only pages that actually exist are links. Dashboard and Insights
-// are real and route-aware (the active one is highlighted off the pathname);
-// Reports stays a visibly-disabled "Soon" marker because it isn't built. See
-// CONTEXT.md (no tenancy, no multi-user; nothing that lies about what exists).
+// live demo — only pages that actually exist are links. Dashboard, Insights and
+// Reports are all real and route-aware (the active one is highlighted off the
+// pathname). SOON is the (now empty) holding pen for any future not-yet-built
+// nav; anything listed there renders as a visibly-disabled marker, never a fake
+// route. See CONTEXT.md (no tenancy, no multi-user; nothing that lies about
+// what exists).
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -12,9 +14,13 @@ import { usePathname } from "next/navigation";
 const NAV = [
   { key: "dashboard", label: "Dashboard", href: "/", icon: IconDashboard },
   { key: "insights", label: "Insights", href: "/insights", icon: IconInsights },
+  { key: "reports", label: "Reports", href: "/reports", icon: IconReports },
 ] as const;
 
-const SOON = [{ key: "reports", label: "Reports", icon: IconReports }] as const;
+// Holding pen for any future not-yet-built nav. Anything listed here renders as
+// a visibly-disabled "Soon" marker, never a fake route. Empty now that Reports
+// shipped — kept so the next unbuilt page has an honest home.
+const SOON: { key: string; label: string; icon: () => React.ReactElement }[] = [];
 
 export function Sidebar() {
   return (
