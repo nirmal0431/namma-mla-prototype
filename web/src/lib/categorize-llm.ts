@@ -50,7 +50,7 @@ const SYSTEM_INSTRUCTION = `You classify civic grievance messages sent by citize
 
 Return ONLY a JSON object with these exact keys:
 - "category": one of ${CATEGORY_KEYS.join(", ")}. Pick the single best civic category. Use "other" only when none of the specific categories fit.
-- "urgency": "urgent" if the message describes danger to life/safety, an accident-prone hazard, or something needing immediate action; otherwise "normal".
+- "urgency": "urgent" ONLY when the message describes a genuine, immediate danger to life or safety — a live/exposed electrical wire, an open manhole or drain someone could fall into, a collapse or accident-prone hazard, fire, or similar. A routine civic complaint is "normal" even when it is a serious inconvenience: no water, water shortage, dirty or overflowing sewage/drainage, a pothole, a power cut, a pending certificate or pension. When unsure, choose "normal" — staff escalate; do not over-flag.
 - "summary": one short line describing the grievance, Tamil first then English (max ~120 chars). Null if the message has no real grievance content.
 - "facts": an object with keys "what", "where", "sinceWhen", "severity", each a short string or null. Extract only what the message actually states; do not invent.
 
