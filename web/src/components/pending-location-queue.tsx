@@ -65,6 +65,14 @@ function PendingRow({ row }: { row: PendingIntakeRow }) {
         <span className="ml-auto text-[11px] text-muted">{ageInDays(row.createdAt)}d waiting</span>
       </div>
       <p className="mt-1 text-sm text-foreground">{row.text}</p>
+      {row.aiSummary && (
+        <p className="mt-1 flex items-start gap-1.5 text-xs text-muted">
+          <span className="mt-px shrink-0 font-semibold uppercase tracking-[0.06em] text-teal">
+            AI
+          </span>
+          <span className="min-w-0">{row.aiSummary}</span>
+        </p>
+      )}
 
       <div className="mt-2">
         <input

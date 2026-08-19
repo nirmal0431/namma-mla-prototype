@@ -96,6 +96,9 @@ export type PendingIntakeRow = {
   kind: string;
   text: string; // typed body / transcript / a photo-only marker
   category: string;
+  // Semantic intake (A1): the classifier's one-line summary, null on the keyword
+  // fallback. Helps staff understand the grievance before they pick a locality.
+  aiSummary: string | null;
   phoneE164: string | null;
   createdAt: Date;
 };
@@ -108,6 +111,7 @@ export async function listPendingIntakes(): Promise<PendingIntakeRow[]> {
       rawText: pendingIntakes.rawText,
       transcript: pendingIntakes.transcript,
       category: pendingIntakes.category,
+      aiSummary: pendingIntakes.aiSummary,
       createdAt: pendingIntakes.createdAt,
       phoneE164: citizens.phoneE164,
     })
@@ -120,6 +124,7 @@ export async function listPendingIntakes(): Promise<PendingIntakeRow[]> {
     kind: r.kind,
     text: r.transcript || r.rawText || (r.kind === "image" ? "Photo (no caption)" : "Voice note"),
     category: r.category,
+    aiSummary: r.aiSummary,
     phoneE164: r.phoneE164,
     createdAt: r.createdAt,
   }));
