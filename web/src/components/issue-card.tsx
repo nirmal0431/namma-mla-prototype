@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import type { IssueWithTickets, TicketRow } from "@/lib/queries";
+import type { GrievanceFacts } from "@/db/schema";
 import {
   STATUSES,
   CLOSE_REASONS,
@@ -416,6 +417,75 @@ function MergeControl({ issueId }: { issueId: string }) {
   );
 }
 
+// The semantic-intake read (A1). When INTAKE_LLM was on and the model succeeded,
+// each ticket carries a one-line bilingual summary + extracted facts (what /
+// where / since-when / severity). On the keyword-fallback path both are null, so
+// this whole panel disappears — the dashboard degrades to exactly what it showed
+// before A1. Never sent to a citizen (staff triage aid only); the model's own
+// output, so we render it plainly and let staff judge it against the raw message
+// just above.
+const FACT_LABELS: { key: keyof GrievanceFacts; label: string }[] = [
+  { key: "what", label: "What" },
+  { key: "where", label: "Where" },
+  { key: "sinceWhen", label: "Since" },
+  { key: "severity", label: "Severity" },
+];
+
+function AiRead({
+  summary,
+  facts,
+}: {
+  summary: string | null;
+  facts: GrievanceFacts | null;
+}) {
+  const shownFacts = facts
+    ? FACT_LABELS.filter((f) => {
+        const v = facts[f.key];
+        return typeof v === "string" && v.trim().length > 0;
+      })
+    : [];
+  if (!summary && shownFacts.length === 0) return null;
+
+  return (
+    <div className="mt-2 rounded-lg border border-border bg-[var(--surface-2)] px-3 py-2">
+      <div className="mb-1 flex items-center gap-1.5">
+        <svg
+          width="13"
+          height="13"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="var(--teal)"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden
+        >
+          <path d="M12 3l1.9 4.6L18.5 9.5 13.9 11.4 12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z" />
+          <path d="M19 15l.7 1.8L21.5 17.5l-1.8.7L19 20l-.7-1.8L16.5 17.5l1.8-.7L19 15z" />
+        </svg>
+        <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+          AI read
+        </span>
+      </div>
+      {summary && (
+        <p className="text-sm leading-snug text-foreground">{summary}</p>
+      )}
+      {shownFacts.length > 0 && (
+        <dl className="mt-1.5 grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
+          {shownFacts.map((f) => (
+            <div key={f.key} className="flex gap-1.5 text-xs">
+              <dt className="shrink-0 font-medium uppercase tracking-[0.06em] text-muted">
+                {f.label}
+              </dt>
+              <dd className="min-w-0 text-foreground">{facts![f.key]}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+}
+
 // Photos a citizen sent with (or after) the report. Only real http(s) URLs
 // render as thumbnails; stub://, meta://, and seed:// are placeholders (no file
 // yet, same as the audio placeholder) shown as a muted count. Thumbnails open
@@ -546,6 +616,8 @@ function TicketItem({ ticket, canSplit }: { ticket: TicketRow; canSplit: boolean
           )}
         </p>
       )}
+
+      <AiRead summary={ticket.aiSummary} facts={ticket.aiFacts} />
 
       <PhotoStrip attachments={ticket.attachments} />
 
