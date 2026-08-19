@@ -41,6 +41,7 @@ export function OfficeIntelligenceView({ data }: { data: OfficeIntelligence }) {
             label="Reports received"
             sub="citizens heard"
             icon={<IconInbox />}
+            href="/"
           />
           <LedgerTile
             tone="consolidated"
@@ -48,6 +49,7 @@ export function OfficeIntelligenceView({ data }: { data: OfficeIntelligence }) {
             label="Consolidated issues"
             sub={`${data.duplicatesFolded} duplicate${data.duplicatesFolded === 1 ? "" : "s"} folded`}
             icon={<IconLayers />}
+            href="/"
           />
           <LedgerTile
             tone="acted"
@@ -55,6 +57,7 @@ export function OfficeIntelligenceView({ data }: { data: OfficeIntelligence }) {
             label="Acted on"
             sub="moved past received"
             icon={<IconBolt />}
+            href="/?status=acted"
           />
           <LedgerTile
             tone="resolved"
@@ -252,7 +255,7 @@ function LedgerTile({
   return (
     <Link
       href={href}
-      aria-label={`View ${value} ${label.toLowerCase()} on the dashboard`}
+      aria-label={`${label}: view ${value} on the dashboard`}
       className={`group block ${box} transition-colors hover:border-teal/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]`}
     >
       {inner}

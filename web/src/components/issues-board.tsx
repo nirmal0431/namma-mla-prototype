@@ -54,7 +54,9 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
             ? true
             : status === "open"
               ? isOpenStatus(i.status)
-              : i.status === status;
+              : status === "acted"
+                ? i.status !== "received"
+                : i.status === status;
         const catMatch = category === "all" || i.category === category;
         const urgentMatch =
           !urgentOnly || (isOpenStatus(i.status) && i.urgency === "urgent");
@@ -138,6 +140,7 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
           {[
             { key: "all", label: "All" },
             { key: "open", label: "Open" },
+            { key: "acted", label: "Acted on" },
             ...STATUSES.map((s) => ({ key: s, label: statusLabel(s).en })),
           ].map((o) => (
             <FilterPill
