@@ -1,18 +1,10 @@
 import { redirect } from "next/navigation";
-import { isAuthed, signOut } from "@/lib/auth";
+import { isAuthed } from "@/lib/auth";
 import { getOfficeIntelligence } from "@/lib/queries";
 import { OfficeIntelligenceView } from "@/components/office-intelligence";
-import { Sidebar } from "@/components/sidebar";
-import { MobileNav } from "@/components/mobile-nav";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { PageShell, PrivateChip } from "@/components/page-shell";
 
 export const dynamic = "force-dynamic";
-
-async function logoutAction() {
-  "use server";
-  await signOut();
-  redirect("/login");
-}
 
 export default async function InsightsPage() {
   if (!(await isAuthed())) redirect("/login");
@@ -20,82 +12,12 @@ export default async function InsightsPage() {
   const data = await getOfficeIntelligence();
 
   return (
-    <div className="flex min-h-full">
-      <Sidebar />
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 border-b border-border bg-background/85 backdrop-blur-md">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 lg:px-8">
-            <div className="flex items-center gap-3">
-              <MobileNav />
-              <div>
-                <h1 className="font-display text-2xl font-semibold leading-none tracking-tight text-foreground">
-                  Office intelligence
-                </h1>
-                <p className="mt-1 font-tamil text-sm text-muted">அலுவலக நுண்ணறிவு</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              {/* Private-by-default made visible: this view has no share/export,
-                  and the chip says so. It is the reassurance the pitch turns on. */}
-              <span className="hidden items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-[11px] font-medium text-muted sm:inline-flex">
-                <IconLock />
-                Private · office only
-              </span>
-
-              <ThemeToggle />
-
-              <form action={logoutAction}>
-                <button
-                  type="submit"
-                  className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface px-3.5 py-1.5 text-sm text-muted transition-colors hover:border-teal/50 hover:text-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-                >
-                  <IconSignOut />
-                  <span className="hidden sm:inline">Sign out</span>
-                </button>
-              </form>
-            </div>
-          </div>
-        </header>
-
-        <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-6 lg:px-8">
-          <div className="animate-rise mb-6 flex items-center gap-2.5 rounded-xl border border-gold-dark/25 bg-gold-tint px-4 py-2.5">
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gold-dark/15 text-gold-dark">
-              <IconInfo />
-            </span>
-            <p className="text-xs text-gold-dark">
-              <span className="font-semibold">Demo system</span> · seeded data only
-              · nothing here is a real citizen report.
-            </p>
-          </div>
-
-          <OfficeIntelligenceView data={data} />
-        </main>
-      </div>
-    </div>
-  );
-}
-
-function IconLock() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <rect x="3.5" y="7" width="9" height="6.5" rx="1.4" />
-      <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
-    </svg>
-  );
-}
-function IconSignOut() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M6 14H3V2h3M10.5 11 13.5 8 10.5 5M13.5 8H6" />
-    </svg>
-  );
-}
-function IconInfo() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M8 7.2v4M8 4.8h.01" />
-    </svg>
+    <PageShell
+      title="Office intelligence"
+      titleTa="அலுவலக நுண்ணறிவு"
+      headerAside={<PrivateChip />}
+    >
+      <OfficeIntelligenceView data={data} />
+    </PageShell>
   );
 }
