@@ -140,7 +140,9 @@ export function IssueCard({
             </span>
             <span className="text-xs text-muted">· {ward.en}</span>
             {singlePhone && (
-              <span className="font-mono text-xs text-muted">· {singlePhone}</span>
+              <span className="hidden font-mono text-xs text-muted sm:inline">
+                · {singlePhone}
+              </span>
             )}
             {issue.urgency === "urgent" && (
               <span
@@ -182,8 +184,18 @@ export function IssueCard({
       {open && (
         <div className="border-t border-border px-4 py-4">
           <StatusControls issue={issue} />
-          <LocalityControl issueId={issue.id} current={issue.ward} />
-          <MergeControl issueId={issue.id} />
+
+          {/* Secondary, lower-frequency triage actions — grouped under their own
+              eyebrow and divided off from the primary status block so they read
+              as "organise this issue", not as more status controls. */}
+          <div className="mt-3 border-t border-border/60 pt-3">
+            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+              Organise
+            </p>
+            <LocalityControl issueId={issue.id} current={issue.ward} />
+            <MergeControl issueId={issue.id} />
+          </div>
+
           {copilotEnabled && issue.tickets.length > 1 && (
             <ClusterBrief issue={issue} />
           )}
@@ -259,6 +271,11 @@ function StatusControls({ issue }: { issue: IssueWithTickets }) {
 
   return (
     <div>
+      {/* Primary action of the whole panel — announced with an eyebrow so the
+          status row reads as the main control, not a floating set of buttons. */}
+      <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+        Status
+      </p>
       <div className="flex flex-wrap items-center gap-1.5">
         {STATUSES.map((s) => {
           const active = issue.status === s;
@@ -333,11 +350,11 @@ function LocalityControl({ issueId, current }: { issueId: string; current: strin
   }
 
   return (
-    <div className="mt-2">
+    <div>
       <button
         onClick={() => setOpen((v) => !v)}
         disabled={pending}
-        className="cursor-pointer rounded text-xs font-medium text-teal transition-colors hover:text-teal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
+        className="inline-flex min-h-[32px] cursor-pointer items-center rounded text-xs font-medium text-teal transition-colors hover:text-teal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
       >
         {open ? "Cancel" : current ? `Locality: ${cur.en} — change…` : "Set locality…"}
       </button>
@@ -401,11 +418,11 @@ function MergeControl({ issueId }: { issueId: string }) {
   }
 
   return (
-    <div className="mt-2">
+    <div className="mt-1.5">
       <button
         onClick={toggle}
         disabled={pending}
-        className="cursor-pointer rounded text-xs font-medium text-teal transition-colors hover:text-teal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
+        className="inline-flex min-h-[32px] cursor-pointer items-center rounded text-xs font-medium text-teal transition-colors hover:text-teal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
       >
         {open ? "Cancel merge" : "Merge into another issue…"}
       </button>
@@ -757,7 +774,7 @@ function TicketItem({ ticket, canSplit }: { ticket: TicketRow; canSplit: boolean
         {!editing && (
           <button
             onClick={() => setEditing(true)}
-            className="cursor-pointer rounded text-xs text-teal transition-colors hover:text-teal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
+            className="inline-flex min-h-[32px] cursor-pointer items-center rounded text-xs text-teal transition-colors hover:text-teal-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
           >
             Correct transcript
           </button>
@@ -766,7 +783,10 @@ function TicketItem({ ticket, canSplit }: { ticket: TicketRow; canSplit: boolean
           <button
             onClick={split}
             disabled={pending}
-            className="cursor-pointer rounded text-xs text-[var(--danger)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
+            // Destructive safety-net (a bad merge's undo) — pushed to the far
+            // right so it sits apart from the routine "Correct transcript", not
+            // inline at equal weight where it's easy to hit by mistake.
+            className="ml-auto inline-flex min-h-[32px] cursor-pointer items-center rounded text-xs text-[var(--danger)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
           >
             Split out
           </button>

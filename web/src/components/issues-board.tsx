@@ -293,24 +293,28 @@ function SummaryChip({
       aria-pressed={active}
       aria-label={ariaLabel ?? label}
       className={
-        "rounded-xl border px-3 py-2.5 text-left shadow-[var(--shadow-card)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] " +
+        "flex min-h-[68px] flex-col rounded-xl border px-3 py-2.5 text-left shadow-[var(--shadow-card)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] " +
         (active
           ? "border-teal bg-teal-tint ring-1 ring-teal"
           : "border-border bg-surface hover:border-teal/50")
       }
     >
-      <span className="flex items-center gap-1.5">
+      {/* Label wraps to two lines instead of truncating — at 3 columns on a
+          narrow phone "In progress" would otherwise clip to "IN PROGR…". The
+          number is pinned to the bottom (mt-auto) so all five chips stay
+          baseline-aligned whether their label is one line or two. */}
+      <span className="flex items-start gap-1.5">
         <span
-          className="h-1.5 w-1.5 shrink-0 rounded-full"
+          className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full"
           style={{ backgroundColor: dot }}
           aria-hidden
         />
-        <span className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+        <span className="min-w-0 text-[11px] font-semibold uppercase leading-tight tracking-[0.06em] text-muted">
           {label}
         </span>
       </span>
       <span
-        className="mt-1.5 block font-display text-2xl font-semibold leading-none tabular-nums"
+        className="mt-auto pt-1.5 font-display text-2xl font-semibold leading-none tabular-nums"
         style={{ color: numColor }}
       >
         {value}
@@ -352,7 +356,7 @@ function ActiveChip({ label, onClear }: { label: string; onClear: () => void }) 
         type="button"
         onClick={onClear}
         aria-label={`Clear ${label}`}
-        className="flex h-4 w-4 cursor-pointer items-center justify-center rounded-full text-teal transition-colors hover:bg-teal hover:text-[color:var(--background)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+        className="-mr-1 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-teal transition-colors hover:bg-teal hover:text-[color:var(--background)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
       >
         <svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
           <path d="M2 2l6 6M8 2l-6 6" />
