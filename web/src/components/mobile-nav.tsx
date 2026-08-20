@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { SidebarContent } from "./sidebar";
 
 // Mobile layer for the sidebar: a hamburger (shown under lg) that opens the same
@@ -9,6 +10,12 @@ import { SidebarContent } from "./sidebar";
 // instead and this button is hidden.
 export function MobileNav() {
   const [open, setOpen] = useState(false);
+  // The drawer is portalled to <body> so it escapes the page header's stacking
+  // context (the header is `sticky z-20`, which traps a `fixed z-50` child below
+  // the dashboard content and makes the drawer render see-through). No mount gate
+  // is needed: `open` is false on the server and on the first client render, so
+  // the portal (and its document.body reference) only ever run after a client
+  // click — hydration stays identical and document is always defined by then.
 
   useEffect(() => {
     if (!open) return;
@@ -38,7 +45,8 @@ export function MobileNav() {
         </svg>
       </button>
 
-      {open && (
+      {open &&
+        createPortal(
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
           <button
             aria-label="Close navigation"
@@ -64,7 +72,8 @@ export function MobileNav() {
             </button>
             <SidebarContent />
           </aside>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
