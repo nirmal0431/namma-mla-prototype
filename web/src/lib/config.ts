@@ -133,3 +133,18 @@ export function localityFallbackEnabled(): boolean {
 export function intakeLlmEnabled(): boolean {
   return process.env.INTAKE_LLM === "1" && Boolean(geminiApiKey());
 }
+
+// Staffer copilot gate (Direction B). The cluster-brief summariser is OFF by
+// default so offline dev, the simulator, and the unit tests never call the
+// network. Turned on (COPILOT=1, with a real GEMINI_API_KEY) for a live
+// deployment; reuses the same Gemini key/model as intake. Read at call time so
+// tests + the dashboard prop can toggle it. See docs/ideas/staffer-copilot.md.
+export function copilotEnabled(): boolean {
+  return process.env.COPILOT === "1" && Boolean(geminiApiKey());
+}
+
+// How long we wait on the cluster-brief model before giving up. The staffer
+// triggers this by expanding a cluster, so it runs in the foreground of a click
+// — cap it tighter than intake so a hung request can't leave a spinner stuck;
+// on timeout we fall back to the per-ticket AI reads that are already on screen.
+export const COPILOT_TIMEOUT_MS = 12000;

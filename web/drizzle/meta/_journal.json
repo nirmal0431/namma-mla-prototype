@@ -50,6 +50,13 @@
       "when": 1787067686745,
       "tag": "0006_minor_morlocks",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1787196514038,
+      "tag": "0007_curious_network",
+      "breakpoints": true
     }
   ]
 }

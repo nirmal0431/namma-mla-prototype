@@ -69,6 +69,15 @@ export const issues = pgTable(
     urgency: text("urgency").notNull().default("normal"), // max of constituent tickets
     status: text("status").notNull().default("received"),
     closeReason: text("close_reason"), // required when status = closed_no_action
+    // Staffer copilot (Direction B): a cached AI-synthesised cluster brief — one
+    // short bilingual paragraph over all the linked tickets' ai_facts, so staff
+    // read a 42-report cluster as a sentence, not 42 rows. Read-only, never sent
+    // to a citizen. clusterBriefCount records the reportCount the brief was built
+    // at, so it's shown as fresh only while the cluster hasn't grown/shrunk since
+    // (a stale brief invites a one-tap refresh). All null until a staffer asks.
+    clusterBrief: text("cluster_brief"),
+    clusterBriefAt: timestamp("cluster_brief_at", { withTimezone: true }),
+    clusterBriefCount: integer("cluster_brief_count"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     statusChangedAt: timestamp("status_changed_at", { withTimezone: true }).notNull().defaultNow(),
   },

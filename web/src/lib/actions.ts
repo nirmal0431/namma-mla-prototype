@@ -16,6 +16,7 @@ import { sendText } from "@/lib/whatsapp/client";
 import { cannedReply, isCannedReplyKey } from "@/lib/templates";
 import { localityById } from "@/lib/locality";
 import { convertPendingIntake } from "@/lib/intake";
+import { summariseCluster } from "@/lib/copilot";
 
 async function requireAuth() {
   if (!(await isAuthed())) throw new Error("Not authorised");
@@ -244,6 +245,62 @@ export async function sendCannedReply(
     return { ok: false, error: "Message could not be sent (reply window may have closed)." };
   }
   return { ok: true };
+}
+
+// --- Staffer copilot: cluster brief --------------------------------------
+// Generate (and cache) the AI cluster brief for one multi-ticket issue. Read-
+// only over grievance data — writes ONLY the cached brief back onto the issue,
+// never touches a citizen. Triggered by the staffer expanding/refreshing a
+// cluster (not on every render), so cost is tied to explicit demand. Returns the
+// brief text; on a gate-off / model failure returns ok:false and the UI keeps
+// showing the per-ticket AI reads. See docs/ideas/staffer-copilot.md.
+export async function generateClusterBrief(
+  issueId: string,
+): Promise<{ ok: boolean; brief?: string; error?: string }> {
+  await requireAuth();
+
+  const [issue] = await db.select().from(issues).where(eq(issues.id, issueId));
+  if (!issue) return { ok: false, error: "Issue not found." };
+
+  const ticketRows = await db
+    .select()
+    .from(tickets)
+    .where(eq(tickets.issueId, issueId));
+  if (ticketRows.length < 2) {
+    // A single-ticket issue has nothing to synthesise — the ticket's own AiRead
+    // already says everything. Guard here too so a stale client can't force it.
+    return { ok: false, error: "Nothing to summarise for a single report." };
+  }
+
+  const result = await summariseCluster({
+    category: issue.category,
+    ward: issue.ward,
+    tickets: ticketRows.map((t) => ({
+      aiSummary: t.aiSummary,
+      aiFacts: t.aiFacts,
+      rawText: t.rawText,
+      transcript: t.transcript,
+      urgency: t.urgency,
+      ward: t.ward,
+      createdAt: t.createdAt,
+    })),
+  });
+
+  if (!result) {
+    return { ok: false, error: "Copilot is unavailable right now." };
+  }
+
+  await db
+    .update(issues)
+    .set({
+      clusterBrief: result.brief,
+      clusterBriefAt: new Date(),
+      clusterBriefCount: result.stats.reportCount,
+    })
+    .where(eq(issues.id, issueId));
+
+  revalidatePath("/");
+  return { ok: true, brief: result.brief };
 }
 
 export async function logout(): Promise<void> {
