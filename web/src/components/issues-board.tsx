@@ -25,7 +25,13 @@ const CHIP_STATUSES = new Set([
 const RESOLVED_CHIP_ACTIVE = new Set(["done", "resolved", "closed_no_action"]);
 const OFF_STRIP_LABELS: Record<string, string> = { acted: "Acted on" };
 
-export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
+export function IssuesBoard({
+  issues,
+  copilotEnabled = false,
+}: {
+  issues: IssueWithTickets[];
+  copilotEnabled?: boolean;
+}) {
   // Filters are URL-backed so they're shareable AND so the Insights page can
   // drill through into a pre-filtered dashboard (e.g. /?locality=uthiramerur).
   const searchParams = useSearchParams();
@@ -221,7 +227,7 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
                   className="animate-rise"
                   style={{ animationDelay: `${Math.min(idx, 8) * 40}ms` }}
                 >
-                  <IssueCard issue={issue} />
+                  <IssueCard issue={issue} copilotEnabled={copilotEnabled} />
                 </li>
               ))}
             </ul>
@@ -240,7 +246,7 @@ export function IssuesBoard({ issues }: { issues: IssueWithTickets[] }) {
               <ul className="flex flex-col gap-3">
                 {doneIssues.map((issue) => (
                   <li key={issue.id}>
-                    <IssueCard issue={issue} />
+                    <IssueCard issue={issue} copilotEnabled={copilotEnabled} />
                   </li>
                 ))}
               </ul>

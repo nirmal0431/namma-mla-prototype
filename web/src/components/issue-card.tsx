@@ -20,6 +20,7 @@ import {
   correctTranscript,
   mergeCandidates,
   sendCannedReply,
+  generateClusterBrief,
 } from "@/lib/actions";
 import { CANNED_REPLIES } from "@/lib/templates";
 import { filterLocalities } from "@/lib/locality";
@@ -58,7 +59,13 @@ function catTileStyle(category: string, done: boolean): React.CSSProperties {
   };
 }
 
-export function IssueCard({ issue }: { issue: IssueWithTickets }) {
+export function IssueCard({
+  issue,
+  copilotEnabled = false,
+}: {
+  issue: IssueWithTickets;
+  copilotEnabled?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const cat = categoryLabel(issue.category);
   const ward = wardLabel(issue.ward);
@@ -177,6 +184,9 @@ export function IssueCard({ issue }: { issue: IssueWithTickets }) {
           <StatusControls issue={issue} />
           <LocalityControl issueId={issue.id} current={issue.ward} />
           <MergeControl issueId={issue.id} />
+          {copilotEnabled && issue.tickets.length > 1 && (
+            <ClusterBrief issue={issue} />
+          )}
           <div className="mt-4">
             <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
               {issue.tickets.length} constituent{" "}
@@ -445,6 +455,103 @@ const FACT_LABELS: { key: keyof GrievanceFacts; label: string }[] = [
   { key: "sinceWhen", label: "Since" },
   { key: "severity", label: "Severity" },
 ];
+
+// Staffer copilot (Direction B): the AI cluster brief. Renders only inside an
+// expanded multi-ticket issue and only when the copilot gate is on. A cached
+// brief (from a prior generate) shows instantly; if the cluster has grown or
+// shrunk since it was written, it's marked stale with a one-tap refresh. It
+// never sends anything to a citizen — a triage aid sitting above the raw rows.
+function ClusterBrief({ issue }: { issue: IssueWithTickets }) {
+  const [brief, setBrief] = useState<string | null>(issue.clusterBrief ?? null);
+  // The report count the shown brief was built at — starts from the cached value
+  // so we can tell a fresh cache from a stale one without re-fetching.
+  const [briefCount, setBriefCount] = useState<number | null>(
+    issue.clusterBriefCount ?? null,
+  );
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  const stale = brief != null && briefCount !== issue.reportCount;
+
+  function run() {
+    setError(null);
+    startTransition(async () => {
+      const res = await generateClusterBrief(issue.id);
+      if (res.ok && res.brief) {
+        setBrief(res.brief);
+        setBriefCount(issue.reportCount);
+      } else {
+        setError(res.error ?? "Could not generate the brief.");
+      }
+    });
+  }
+
+  return (
+    <div className="mt-4 rounded-lg border border-[color:var(--teal)]/25 bg-[var(--surface-2)] px-3 py-2.5">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="var(--teal)"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <path d="M12 3l1.9 4.6L18.5 9.5 13.9 11.4 12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z" />
+            <path d="M19 15l.7 1.8L21.5 17.5l-1.8.7L19 20l-.7-1.8L16.5 17.5l1.8-.7L19 15z" />
+          </svg>
+          <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+            Cluster brief
+          </span>
+        </div>
+        {brief && !pending && (
+          <button
+            onClick={run}
+            className="text-[11px] font-medium text-[color:var(--teal)] hover:underline"
+          >
+            {stale ? `Refresh · ${issue.reportCount} reports now` : "Regenerate"}
+          </button>
+        )}
+      </div>
+
+      {brief ? (
+        <>
+          <p className="whitespace-pre-line font-tamil text-sm leading-snug text-foreground">
+            {brief}
+          </p>
+          {stale && (
+            <p className="mt-1 text-[11px] text-muted">
+              Written when this cluster had {briefCount} report
+              {briefCount === 1 ? "" : "s"}.
+            </p>
+          )}
+        </>
+      ) : (
+        <div>
+          <p className="mb-2 text-xs leading-snug text-muted">
+            Summarise all {issue.reportCount} reports into one short brief.
+          </p>
+          <button
+            onClick={run}
+            disabled={pending}
+            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--teal)] px-2.5 py-1.5 text-xs font-semibold text-[color:var(--background)] disabled:opacity-60"
+          >
+            {pending && (
+              <span className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+            )}
+            {pending ? "Summarising…" : "Generate cluster brief"}
+          </button>
+        </div>
+      )}
+
+      {error && <p className="mt-1.5 text-[11px] text-[color:var(--danger)]">{error}</p>}
+    </div>
+  );
+}
 
 function AiRead({
   summary,

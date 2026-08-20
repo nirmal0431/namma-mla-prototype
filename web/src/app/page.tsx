@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { isAuthed, signOut } from "@/lib/auth";
 import { listIssues, listPendingIntakes } from "@/lib/queries";
 import { ageInDays } from "@/lib/reference";
+import { copilotEnabled } from "@/lib/config";
 import { IssuesBoard } from "@/components/issues-board";
 import { PendingLocationQueue } from "@/components/pending-location-queue";
 import { ConnectionBanner } from "@/components/connection-banner";
@@ -88,7 +89,7 @@ export default async function DashboardPage() {
           </div>
 
           <PendingLocationQueue pending={pending} />
-          <IssuesBoard issues={issues} />
+          <IssuesBoard issues={issues} copilotEnabled={copilotEnabled()} />
         </main>
       </div>
     </div>
