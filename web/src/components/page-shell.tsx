@@ -65,7 +65,7 @@ export function PageShell({
               <form action={logoutAction}>
                 <button
                   type="submit"
-                  className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface px-3.5 py-1.5 text-sm text-muted transition-colors hover:border-teal/50 hover:text-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 rounded-full border border-border bg-surface px-3.5 py-1.5 text-sm text-muted transition-colors hover:border-teal/50 hover:text-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   <IconSignOut />
                   <span className="hidden sm:inline">Sign out</span>

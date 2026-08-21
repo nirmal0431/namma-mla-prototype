@@ -26,9 +26,9 @@ import { CANNED_REPLIES } from "@/lib/templates";
 import { filterLocalities } from "@/lib/locality";
 import { CategoryIcon } from "./category-icon";
 
-// Refined status pill: a faint wash of the status hue, same-hue text, and a
-// leading dot — more legible than a solid block and it keeps "Received" from
-// reading as dead grey. Colours come from the --status-* tokens in globals.css.
+// Status pill: a faint wash of the status hue with same-hue text (no leading
+// dot — removed in the Coinbase re-skin). Colours come from the --status-*
+// tokens in globals.css.
 const TONE: Record<string, { tint: string; ink: string }> = {
   received: { tint: "bg-[var(--status-received-tint)]", ink: "text-[var(--status-received)]" },
   progress: { tint: "bg-[var(--status-progress-tint)]", ink: "text-[var(--status-progress)]" },
@@ -36,27 +36,13 @@ const TONE: Record<string, { tint: string; ink: string }> = {
   closed: { tint: "bg-[var(--status-closed-tint)]", ink: "text-[var(--status-closed)]" },
 };
 
-// Full-colour category tiles (a deliberate exception to teal+gold-only, used ONLY
-// on the icon tile as a scanning aid — never on severity/status, which the left
-// rail owns). Each maps to a --cat-* token; done rows drop to neutral so the
-// resolved pile recedes and the colour never competes with the severity rail.
-const CAT_HUE: Record<string, string> = {
-  water: "--cat-water",
-  electricity: "--cat-electricity",
-  roads: "--cat-roads",
-  drainage: "--cat-drainage",
-  ration: "--cat-ration",
-  pension: "--cat-pension",
-  certificates: "--cat-certificates",
-  other: "--cat-other",
-};
-function catTileStyle(category: string, done: boolean): React.CSSProperties {
+// Category icon tile, Coinbase style: a filled primary-blue circle with a white
+// glyph. The category is told apart by the GLYPH, never by hue — the reserved
+// palette keeps colour for status only. Done rows drop to a muted filled circle
+// so the resolved pile recedes.
+function catTileStyle(done: boolean): React.CSSProperties {
   if (done) return { backgroundColor: "var(--surface-2)", color: "var(--muted)" };
-  const hue = CAT_HUE[category] ?? CAT_HUE.other;
-  return {
-    backgroundColor: `color-mix(in srgb, var(${hue}) 18%, var(--surface))`,
-    color: `var(${hue})`,
-  };
+  return { backgroundColor: "var(--teal)", color: "#ffffff" };
 }
 
 export function IssueCard({
@@ -117,8 +103,8 @@ export function IssueCard({
         className="flex w-full cursor-pointer items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-teal-tint/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal sm:px-5"
       >
         <span
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl [&>svg]:h-5 [&>svg]:w-5"
-          style={catTileStyle(issue.category ?? "other", done)}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full [&>svg]:h-5 [&>svg]:w-5"
+          style={catTileStyle(done)}
         >
           <CategoryIcon category={issue.category ?? "other"} />
         </span>
@@ -231,13 +217,12 @@ function StatusPill({ tone, label }: { tone: string; label: string }) {
   return (
     <span
       className={
-        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium " +
+        "inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-medium " +
         t.tint +
         " " +
         t.ink
       }
     >
-      <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden />
       {label}
     </span>
   );
