@@ -266,7 +266,6 @@ export function IssuesBoard({
 function SummaryChip({
   label,
   value,
-  dot,
   accentValue,
   muteValue,
   active,
@@ -275,7 +274,9 @@ function SummaryChip({
 }: {
   label: string;
   value: number;
-  dot: string;
+  // `dot` retired in the Coinbase re-skin (no status dots); kept optional so the
+  // call sites don't need touching.
+  dot?: string;
   accentValue?: string;
   muteValue?: boolean;
   active?: boolean;
@@ -303,15 +304,8 @@ function SummaryChip({
           narrow phone "In progress" would otherwise clip to "IN PROGR…". The
           number is pinned to the bottom (mt-auto) so all five chips stay
           baseline-aligned whether their label is one line or two. */}
-      <span className="flex items-start gap-1.5">
-        <span
-          className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full"
-          style={{ backgroundColor: dot }}
-          aria-hidden
-        />
-        <span className="min-w-0 text-[11px] font-semibold uppercase leading-tight tracking-[0.06em] text-muted">
-          {label}
-        </span>
+      <span className="min-w-0 text-[11px] font-semibold uppercase leading-tight tracking-[0.06em] text-muted">
+        {label}
       </span>
       <span
         className="mt-auto pt-1.5 font-display text-2xl font-semibold leading-none tabular-nums"
