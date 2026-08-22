@@ -83,17 +83,6 @@ export function SidebarContent() {
           </span>
         ))}
       </nav>
-
-      <div className="mt-auto px-5 py-5">
-        <div className="rounded-xl border border-border bg-surface-2 px-4 py-3.5">
-          <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted">
-            Prototype
-          </p>
-          <p className="mt-1 text-xs leading-relaxed text-muted">
-            One constituency · private by default · Tamil-first voice intake.
-          </p>
-        </div>
-      </div>
     </>
   );
 }

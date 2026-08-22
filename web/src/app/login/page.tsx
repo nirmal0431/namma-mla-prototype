@@ -20,9 +20,6 @@ export default async function LoginPage() {
           </p>
         </div>
         <LoginForm />
-        <p className="mt-6 text-xs text-muted">
-          Demo system. Seeded data only — no real citizen information.
-        </p>
       </div>
     </main>
   );
