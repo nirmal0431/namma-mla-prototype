@@ -15,8 +15,8 @@ import { ThemeToggle } from "./theme-toggle";
 //   headerAside — page-specific right-side content (the oldest-open stat, the
 //                 "Private · office only" chip). Rendered before the theme
 //                 toggle; hide it under `sm` inside the passed node if needed.
-//   topSlot     — rendered inside <main> ABOVE the demo banner (the dashboard's
-//                 ConnectionBanner lived there).
+//   topSlot     — rendered inside <main> above the page content (the dashboard's
+//                 ConnectionBanner lives there).
 
 async function logoutAction() {
   "use server";
@@ -78,16 +78,6 @@ export function PageShell({
         <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-6 lg:px-8">
           {topSlot}
 
-          <div className="animate-rise mb-5 flex items-center gap-2.5 rounded-xl border border-gold-dark/25 bg-gold-tint px-4 py-2.5">
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gold-dark/15 text-gold-dark">
-              <IconInfo />
-            </span>
-            <p className="text-xs text-gold-dark">
-              <span className="font-semibold">Demo system</span> · seeded data only
-              · nothing here is a real citizen report.
-            </p>
-          </div>
-
           {children}
         </main>
       </div>
@@ -144,13 +134,6 @@ function IconSignOut() {
   return (
     <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M6 14H3V2h3M10.5 11 13.5 8 10.5 5M13.5 8H6" />
-    </svg>
-  );
-}
-function IconInfo() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M8 7.2v4M8 4.8h.01" />
     </svg>
   );
 }
