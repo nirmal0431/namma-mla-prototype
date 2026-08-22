@@ -10,10 +10,10 @@ import Link from "next/link";
 import type { OfficeIntelligence } from "@/lib/queries";
 import { categoryLabel, wardLabel } from "@/lib/reference";
 
-// Flat, reserved-palette ledger tiles — matched to the redesigned dashboard: a
-// soft tinted icon square, no gradient/glow, never the severity rail. Teal family
-// for the input/throughput numbers; Resolved keeps the proud resolved-green
-// (already a status token), so the proudest number still stands out honestly.
+// Ledger tiles — matched to the redesigned dashboard: a SOLID filled icon circle
+// with a white glyph (Coinbase style), never the severity rail. Blue for the
+// input/throughput numbers; Resolved keeps the proud resolved-green (already a
+// status token), so the proudest number still stands out honestly.
 const TILE_HUE = {
   reports: "var(--teal)",
   consolidated: "var(--teal)",
@@ -57,7 +57,7 @@ export function OfficeIntelligenceView({ data }: { data: OfficeIntelligence }) {
             value={data.actedOn}
             label="Acted on"
             sub="moved past received"
-            icon={<IconBolt />}
+            icon={<IconForward />}
             href="/?status=acted"
           />
           <LedgerTile
@@ -250,11 +250,8 @@ function LedgerTile({
   const inner = (
     <>
       <span
-        className="flex h-12 w-12 items-center justify-center rounded-[14px] [&>svg]:h-[22px] [&>svg]:w-[22px]"
-        style={{
-          backgroundColor: `color-mix(in srgb, ${hue} 16%, var(--surface))`,
-          color: hue,
-        }}
+        className="flex h-12 w-12 items-center justify-center rounded-full [&>svg]:h-[22px] [&>svg]:w-[22px]"
+        style={{ backgroundColor: hue, color: "#ffffff" }}
       >
         {icon}
       </span>
@@ -320,18 +317,21 @@ function IconLayers() {
     </svg>
   );
 }
-function IconBolt() {
+// "Acted on" = the office moved the grievance forward (off "received"). A forward
+// arrow reads that progress — was an electricity bolt, which clashed with the
+// electricity CATEGORY glyph.
+function IconForward() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 12h13.5M12.5 6.5 18.5 12l-6 5.5" />
     </svg>
   );
 }
+// Bare checkmark — the tile is already a circle, so no inner ring.
 function IconCheck() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <circle cx="12" cy="12" r="9.2" />
-      <path d="M8 12.3 10.9 15.2 16.4 8.9" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M5 12.5 10 17.5 19 7" />
     </svg>
   );
 }
