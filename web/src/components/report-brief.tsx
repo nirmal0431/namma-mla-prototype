@@ -23,10 +23,10 @@ const PRESET_LABEL: Record<PeriodPreset, string> = {
   last_month: "Last month",
 };
 
-// Flat, reserved-palette credit tiles — matched to the redesigned dashboard and
-// Insights so the three screens read as one system. Teal family for the
-// throughput numbers; Resolved keeps the proud resolved-green. Tiles only,
-// never the severity rail.
+// Credit tiles — matched to the redesigned dashboard and Insights so the three
+// screens read as one system: a SOLID filled icon circle with a white glyph.
+// Blue for the throughput numbers; Resolved keeps the proud resolved-green.
+// Tiles only, never the severity rail.
 const TILE_HUE = {
   received: "var(--teal)",
   acted: "var(--teal)",
@@ -169,7 +169,7 @@ export function ReportBrief({ report }: { report: PeriodReport }) {
           value={actedOn}
           label="Acted on"
           sub="moved forward"
-          icon={<IconBolt />}
+          icon={<IconForward />}
         />
         <CreditTile
           tone="resolved"
@@ -271,11 +271,8 @@ function CreditTile({
   return (
     <div className="rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
       <span
-        className="flex h-12 w-12 items-center justify-center rounded-[14px] [&>svg]:h-[22px] [&>svg]:w-[22px]"
-        style={{
-          backgroundColor: `color-mix(in srgb, ${hue} 16%, var(--surface))`,
-          color: hue,
-        }}
+        className="flex h-12 w-12 items-center justify-center rounded-full [&>svg]:h-[22px] [&>svg]:w-[22px]"
+        style={{ backgroundColor: hue, color: "#ffffff" }}
       >
         {icon}
       </span>
@@ -309,18 +306,21 @@ function IconLayers() {
     </svg>
   );
 }
-function IconBolt() {
+// "Acted on" = moved the grievance forward (off "received"). A forward arrow
+// reads that progress — was an electricity bolt, which clashed with the
+// electricity CATEGORY glyph.
+function IconForward() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 12h13.5M12.5 6.5 18.5 12l-6 5.5" />
     </svg>
   );
 }
+// Bare checkmark — the tile is already a circle, so no inner ring.
 function IconCheck() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <circle cx="12" cy="12" r="9.2" />
-      <path d="M8 12.3 10.9 15.2 16.4 8.9" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M5 12.5 10 17.5 19 7" />
     </svg>
   );
 }
