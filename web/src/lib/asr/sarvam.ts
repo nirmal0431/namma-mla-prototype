@@ -7,8 +7,7 @@
 // the needs_review flag (see config.NEEDS_REVIEW_THRESHOLD). We NEVER send the
 // transcript back to the citizen.
 
-import { sarvamConfig, sarvamLive } from "@/lib/config";
-import type { StoredAudio } from "@/lib/whatsapp/media";
+import { sarvamConfig } from "@/lib/config";
 
 export interface Transcription {
   transcript: string;
@@ -16,35 +15,10 @@ export interface Transcription {
   language: string; // ta | ta_latn | en | mixed
 }
 
-interface SimulatedResult {
-  transcript: string;
-  confidence: number;
-  language: string;
-}
-
-export async function transcribe(
-  audio: StoredAudio,
-  simulated?: SimulatedResult,
-): Promise<Transcription> {
-  if (sarvamLive() && audio.bytes) {
-    return callSarvam(audio.bytes);
-  }
-
-  if (simulated) {
-    return {
-      transcript: simulated.transcript,
-      confidence: simulated.confidence,
-      language: simulated.language,
-    };
-  }
-
-  // Offline with no simulated hint: we have audio but cannot transcribe it.
-  // Emit an empty low-confidence result so the ticket lands in needs_review and
-  // a staffer transcribes it by ear from the (retained) audio.
-  return { transcript: "", confidence: 0, language: "ta" };
-}
-
-async function callSarvam(bytes: Uint8Array): Promise<Transcription> {
+// The Sarvam adapter — one real STT call. The provider dispatch, the
+// offline/simulated path, and the graceful needs_review fallback all live in the
+// shared seam (src/lib/asr/index.ts); this file only knows how to talk to Sarvam.
+export async function callSarvam(bytes: Uint8Array): Promise<Transcription> {
   const form = new FormData();
   form.append("model", sarvamConfig.model);
   form.append("language_code", "ta-IN");
@@ -61,6 +35,11 @@ async function callSarvam(bytes: Uint8Array): Promise<Transcription> {
   });
   if (!res.ok) {
     // Fail soft: keep the audio, flag for review rather than dropping the ticket.
+    // LOG the status (F5) — a silent empty return here hid a persistent 403 for a
+    // whole session; a one-line log makes the next ASR outage diagnosable.
+    console.error(
+      `[asr] Sarvam STT ${res.status} ${res.statusText}: ${(await res.text()).slice(0, 200)}`,
+    );
     return { transcript: "", confidence: 0, language: "ta" };
   }
   const data = (await res.json()) as {

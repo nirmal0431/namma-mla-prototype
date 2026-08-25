@@ -47,6 +47,23 @@ export function officeName(): string {
   return process.env.OFFICE_NAME || "உங்கள் பகுதி அலுவலகத்தின்";
 }
 
+// Tamil ASR provider. Sarvam is the default; the 25 Aug live sweep showed Sarvam
+// STT failing on real WhatsApp voice, so a Gemini provider drops in behind the
+// same transcribe() seam (src/lib/asr) and is chosen by ASR_PROVIDER=gemini.
+// Read at call time so tests/the simulator can toggle it. Gemini ASR reuses
+// GEMINI_API_KEY (shared with intake); ASR_LLM_MODEL overrides the model if the
+// intake flash-lite model doesn't accept audio input (the bake-off decides —
+// see docs/ideas/gemini-asr-migration.md). Whatever the provider, a failed call
+// degrades to an empty needs_review transcript (audio retained), never a crash.
+export function asrProvider(): "sarvam" | "gemini" {
+  return process.env.ASR_PROVIDER === "gemini" ? "gemini" : "sarvam";
+}
+export const asrConfig = {
+  llmModel: process.env.ASR_LLM_MODEL ?? "gemini-3.1-flash-lite",
+};
+// Audio transcription is heavier than a text classification, so a longer budget.
+export const ASR_TIMEOUT_MS = Number(process.env.ASR_TIMEOUT_MS) || 15000;
+
 // How long we wait on the classifier before giving up and falling back to the
 // keyword matcher. The citizen already has their TN receipt by the time this
 // runs (it's on the dedup seam, post-confirmation), so a slow model delays only
