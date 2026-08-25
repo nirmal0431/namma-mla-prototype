@@ -35,6 +35,7 @@ import {
   QUIET_WINDOW_MS,
   isDemoTester,
   localityFallbackEnabled,
+  safetyLlmEnabled,
 } from "@/lib/config";
 import {
   matchLocality,
@@ -416,7 +417,9 @@ async function prepareGrievance(msg: NormalizedInbound): Promise<PreparedGrievan
         truncated,
       },
       matchWard: matchLocality(tr.transcript)?.id ?? null,
-      isEmergency: isEmergency(tr.transcript),
+      // Keyword floor OR the gated LLM read (F4 part 2). For voice this is the
+      // only emergency check — the pre-gate one can't see the transcript.
+      isEmergency: isEmergency(tr.transcript) || (safetyLlmEnabled() && cat.emergency),
     };
   }
 
@@ -460,7 +463,9 @@ async function prepareGrievance(msg: NormalizedInbound): Promise<PreparedGrievan
       truncated: false,
     },
     matchWard: matchLocality(body)?.id ?? null,
-    isEmergency: false, // text/image emergency is handled before createGrievance
+    // The pre-gate keyword check already caught a keyword text/image emergency;
+    // this adds the gated LLM read (F4 part 2) for phrasings keywords miss.
+    isEmergency: safetyLlmEnabled() && cat.emergency,
   };
 }
 

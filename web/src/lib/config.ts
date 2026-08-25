@@ -159,6 +159,18 @@ export function intakeLlmEnabled(): boolean {
   return process.env.INTAKE_LLM === "1" && Boolean(geminiApiKey());
 }
 
+// LLM emergency-detection gate (F4 part 2). The keyword matcher (safety.ts) is
+// the always-on floor; when SAFETY_LLM=1 the intake LLM ALSO returns an
+// emergency flag, OR-combined with the keywords so genuine life-safety messages
+// that no keyword catches ("என் அப்பாவுக்கு உடம்பு சரியில்ல, அவசரம்") still route
+// to 108/112. Requires the intake LLM to actually run (the flag rides the same
+// categorizeSmart call — no extra request); OFF or on failure → keyword-only,
+// still safe. A false positive only shows the emergency numbers, so we OR (max
+// recall). Read at call time so tests can toggle it.
+export function safetyLlmEnabled(): boolean {
+  return process.env.SAFETY_LLM === "1" && intakeLlmEnabled();
+}
+
 // Staffer copilot gate (Direction B). The cluster-brief summariser is OFF by
 // default so offline dev, the simulator, and the unit tests never call the
 // network. Turned on (COPILOT=1, with a real GEMINI_API_KEY) for a live

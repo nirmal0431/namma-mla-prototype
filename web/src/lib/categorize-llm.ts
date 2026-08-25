@@ -43,6 +43,10 @@ import {
 export interface SmartCategorization extends Categorization {
   summary: string | null; // one-line, Tamil first then English — staff triage aid
   facts: GrievanceFacts | null; // what / where / since-when / severity, best-effort
+  // F4 part 2: the model's read on whether this is a life-safety EMERGENCY (route
+  // to 108/112, no ticket). Only ACTED ON when safetyLlmEnabled(); always false on
+  // the keyword path. OR-combined with the keyword matcher in intake.
+  emergency: boolean;
   source: "llm" | "keyword";
 }
 
@@ -53,6 +57,7 @@ Return ONLY a JSON object with these exact keys:
 - "urgency": "urgent" ONLY when the message describes a genuine, immediate danger to life or safety — a live/exposed electrical wire, an open manhole or drain someone could fall into, a collapse or accident-prone hazard, fire, or similar. A routine civic complaint is "normal" even when it is a serious inconvenience: no water, water shortage, dirty or overflowing sewage/drainage, a pothole, a power cut, a pending certificate or pension. When unsure, choose "normal" — staff escalate; do not over-flag.
 - "summary": one short line describing the grievance, Tamil first then English (max ~120 chars). Null if the message has no real grievance content.
 - "facts": an object with keys "what", "where", "sinceWhen", "severity", each a short string or null. Extract only what the message actually states; do not invent.
+- "emergency": true ONLY when the message describes a genuine, immediate threat to a HUMAN LIFE happening NOW that needs emergency services (108/100/101/112) rather than a civic complaint — a medical emergency (someone collapsed, unconscious, bleeding, not breathing, chest pain, drowning, snakebite), violence or assault, a fire with people at risk, or an accident with injuries. This is NOT the same as "urgent": a dangerous but unattended civic hazard (an exposed live wire, an open drain/manhole, an accident-prone junction) is "urgent" and still a normal grievance — set "emergency" to false for it unless a person is in immediate danger right now. When in doubt, false.
 
 Judge by meaning, not keywords. Do not add commentary. Output the JSON object and nothing else.`;
 
@@ -84,7 +89,7 @@ export async function categorizeSmart(
 
 function fromKeyword(text: string | null | undefined): SmartCategorization {
   const { category, urgency } = categorize(text);
-  return { category, urgency, summary: null, facts: null, source: "keyword" };
+  return { category, urgency, summary: null, facts: null, emergency: false, source: "keyword" };
 }
 
 async function callGemini(body: string): Promise<string> {
@@ -131,6 +136,7 @@ function parseAndValidate(raw: string): SmartCategorization | null {
     urgency,
     summary: shortString(o.summary, 200),
     facts: parseFacts(o.facts),
+    emergency: o.emergency === true, // only the explicit boolean true counts
     source: "llm",
   };
 }
