@@ -128,4 +128,29 @@ describe("categorizeSmart — gate on", () => {
     expect(r.source).toBe("keyword");
     expect(generateContent).not.toHaveBeenCalled();
   });
+
+  it("maps the model's emergency flag through (F4 part 2)", async () => {
+    generateContent.mockResolvedValue(
+      okJson({ category: "other", urgency: "normal", emergency: true }),
+    );
+    const r = await categorizeSmart("என் அப்பா மயங்கி விழுந்தார்");
+    expect(r.emergency).toBe(true);
+  });
+
+  it("defaults emergency to false when the model omits it", async () => {
+    generateContent.mockResolvedValue(okJson({ category: "water", urgency: "normal" }));
+    const r = await categorizeSmart("தண்ணீர் வரலை");
+    expect(r.emergency).toBe(false);
+  });
+});
+
+describe("categorizeSmart — emergency on the keyword path", () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("is never an emergency when the gate is off", async () => {
+    const r = await categorizeSmart("என் அப்பா மயங்கி விழுந்தார்");
+    expect(r.source).toBe("keyword");
+    expect(r.emergency).toBe(false);
+  });
 });

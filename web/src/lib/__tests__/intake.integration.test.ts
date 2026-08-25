@@ -29,6 +29,16 @@ vi.mock("@/db", () => ({
   },
 }));
 
+// Mock the Gemini SDK so the LLM paths (semantic intake + the F4.2 emergency
+// layer) are testable without the network. Harmless to the offline tests: with
+// INTAKE_LLM unset, categorizeSmart short-circuits and never constructs it.
+const { generateContent } = vi.hoisted(() => ({ generateContent: vi.fn() }));
+vi.mock("@google/genai", () => ({
+  GoogleGenAI: class {
+    models = { generateContent };
+  },
+}));
+
 import { handleInbound } from "@/lib/intake";
 
 let h: TestDbHandle;
@@ -511,6 +521,51 @@ describe("handleInbound — no-ticket outcomes", () => {
     const out = await handleInbound(textMsg("+919810000001", "தண்ணீர் வரலை"));
     expect(out.action).toBe("created");
     expect(await allTickets()).toHaveLength(1);
+  });
+});
+
+describe("handleInbound — LLM emergency layer (F4 part 2)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  // A plausible life-safety message with NO emergency keyword — the keyword floor
+  // misses it, so only the LLM layer can catch it.
+  const NO_KEYWORD_EMERGENCY = "என் அப்பாவுக்கு உடம்பு சரியில்ல, அவசரம்";
+
+  function llmSaysEmergency() {
+    generateContent.mockResolvedValue({
+      text: JSON.stringify({ category: "other", urgency: "normal", emergency: true }),
+    });
+  }
+
+  // The emergency notice is sent WITHOUT a ticketId, so sendText doesn't persist
+  // it (that needs a ticketId) — the offline path only console.logs it. So we
+  // observe the send via that log line: "[whatsapp:offline] -> … (emergency_notice)".
+  const emergencySent = (logSpy: ReturnType<typeof vi.spyOn>) =>
+    logSpy.mock.calls.some((c: unknown[]) => String(c[0]).includes("(emergency_notice)"));
+
+  it("routes a keyword-negative emergency to 108/112 when SAFETY_LLM is on", async () => {
+    vi.stubEnv("INTAKE_LLM", "1");
+    vi.stubEnv("SAFETY_LLM", "1");
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    llmSaysEmergency();
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await handleInbound(textMsg("+919810009001", NO_KEYWORD_EMERGENCY));
+
+    expect(generateContent).toHaveBeenCalled(); // the LLM path actually ran
+    expect(emergencySent(logSpy)).toBe(true); // the safety guarantee
+  });
+
+  it("does NOT route on the LLM flag when SAFETY_LLM is off (gate respected)", async () => {
+    vi.stubEnv("INTAKE_LLM", "1");
+    // SAFETY_LLM deliberately unset — the model may say emergency, we don't act.
+    vi.stubEnv("GEMINI_API_KEY", "test-key");
+    llmSaysEmergency();
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await handleInbound(textMsg("+919810009002", NO_KEYWORD_EMERGENCY));
+
+    expect(emergencySent(logSpy)).toBe(false);
   });
 });
 
