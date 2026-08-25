@@ -1,6 +1,8 @@
 # Gemini ASR migration (planned)
 
-**Status:** ACCEPTED FIX — promoted from "planned" on 25 Aug 2026 after live testing proved Sarvam STT fails consistently on real WhatsApp voice (empty transcript on 📱A + 📱B, even after a fresh key + redeploy; see checklist F5). Build after the current live test sweep. **The bake-off must also settle whether the failure was OGG/Opus format** (WhatsApp voice) vs account/credits — the Gemini implementation must accept WhatsApp's audio directly.
+**Status:** BUILT & PROVEN (provider code + tests landed) — awaiting `ASR_PROVIDER=gemini` in prod + a live send. Promoted from "planned" 25 Aug after Sarvam STT failed consistently on real WhatsApp voice (F5); the Gemini adapter was then run against the real stored WhatsApp audio and transcribed it correctly on the first try, resolving both open risks (see below). Sarvam-vs-Gemini bake-off is moot (Sarvam is dead / Gemini works); a `eval-asr` harness for ongoing accuracy is deferred, optional.
+
+**Seam shipped:** `src/lib/asr/index.ts` (dispatch + offline/simulated + timeout + graceful needs_review fallback) · `src/lib/asr/gemini.ts` (the adapter) · `src/lib/asr/sarvam.ts` (now a pure adapter, + F5 error logging). Gate: `ASR_PROVIDER` (default `sarvam`), `ASR_LLM_MODEL` override, `ASR_TIMEOUT_MS`. 6 seam tests (offline / dispatch / empty→needs_review / failure→needs_review). Intake imports `@/lib/asr` — nothing downstream changed.
 **Goal:** Replace Sarvam AI with Gemini for Tamil voice-note transcription, consolidating ASR + intake on one provider.
 
 ## Why
@@ -18,7 +20,7 @@
 ## Open questions / risks (resolve during build)
 
 - **Tamil quality is the whole risk (CONTEXT risk #1).** Sarvam is Indic-specialised; Gemini is general-purpose. A specialist can beat a generalist on dialect + Tanglish — the bake-off decides. If Gemini loses, keep Sarvam.
-- **Model audio support:** confirm `gemini-3.1-flash-lite` (the intake model) accepts AUDIO input. Lite tiers are sometimes text/image only — may need full Flash, which costs more.
+- **Model audio support:** ✅ RESOLVED 25 Aug — `gemini-3.1-flash-lite` (the intake model) accepts AUDIO input and transcribed a real WhatsApp OGG/Opus Tamil voice note ACCURATELY ("எங்கள் பகுதியில் தண்ணீர் மூணு நாளா வரலை") — the exact audio Sarvam returned empty for. No pricier model needed; no format conversion needed. Both open risks (audio support + OGG/Opus) cleared in one shot.
 - **Shared rate limit:** Gemini free tier caps ~15 req/min. ASR + intake on the same quota means a voice flood (the 42-msg cluster) throttles both, where Sarvam currently offloads ASR. Mitigate with billing on the key or backoff.
 - **Elegant-but-risky option:** one multimodal call could do audio → transcript + category + facts in a single request (fuses ASR + A1, fewer hops). Deferred — keep them as two calls behind their seams so needs_review and transcript-correction stay clean.
 

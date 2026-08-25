@@ -23,7 +23,7 @@ import { categorizeSmart } from "@/lib/categorize-llm";
 import { categorize } from "@/lib/categorize";
 import { dedupTicket } from "@/lib/dedup";
 import { classifyInbound, isEmergency } from "@/lib/safety";
-import { transcribe } from "@/lib/asr/sarvam";
+import { transcribe } from "@/lib/asr";
 import { fetchAndStoreAudio, fetchAndStoreMedia } from "@/lib/whatsapp/media";
 import { sendText, sendInteractiveList } from "@/lib/whatsapp/client";
 import * as t from "@/lib/templates";
