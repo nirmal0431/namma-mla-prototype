@@ -73,7 +73,7 @@ export function OfficeIntelligenceView({ data }: { data: OfficeIntelligence }) {
         {/* The two credit lines the tiles can't carry on their own. */}
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <Callout
-            headline={`${data.duplicatesFolded} reports the office didn't have to handle twice`}
+            headline={`${data.duplicatesFolded} report${data.duplicatesFolded === 1 ? "" : "s"} the office didn't have to handle twice`}
             body="Auto-dedup folded repeat reports of the same problem into one queue — so the same broken road is worked once, not once per caller."
           />
           <Callout

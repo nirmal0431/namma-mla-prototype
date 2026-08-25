@@ -17,13 +17,22 @@
 
 export type InboundClass = "emergency" | "non_grievance" | "grievance";
 
-// Life-safety language. Kept broad on purpose — a false positive just adds an
-// emergency-numbers reply, which is harmless; a false negative is the costly one.
+// Life-safety language. Kept broad on purpose — but note a false positive here
+// sends the emergency reply and creates NO ticket, so an over-broad word can
+// DROP a real grievance. So the keyword list stays to UNAMBIGUOUS life/medical
+// terms; context-dependent danger words (ஆபத்து/விபத்து/அவசர) are deliberately
+// left out because they appear in ordinary infrastructure grievances too
+// ("இந்த சாலை ஆபத்தானது" = dangerous road, "விபத்து நடக்குது" = accidents happen
+// here) — disambiguating those needs the message meaning, which is the job of
+// the planned LLM emergency layer (OR-combined with these keywords), NOT a
+// substring match. Stems are kept SHORT so Tamil case-inflections still match:
+// "உயிர" catches உயிர்/உயிருக்கு/உயிரை/உயிரோட (the F4 miss); "காப்பாத்" catches
+// காப்பாத்து/காப்பாத்துங்க.
 const EMERGENCY_HINTS = [
-  // Tamil
-  "உயிர்", "ரத்தம்", "மயக்கம்", "மூச்சு", "தற்கொலை", "செத்து", "சாகப்போ",
-  "கொலை", "அடிக்கிற", "அடிதடி", "தீ விபத்து", "தீப்பிடி", "எரியுது",
-  "ஆம்புலன்ஸ்", "மருத்துவமனை", "காப்பாத்துங்க", "அபாயம்",
+  // Tamil — life / medical, unambiguous
+  "உயிர", "ரத்தம்", "மயக்கம்", "மயங்க", "மூச்சு", "மூழ்க", "தற்கொலை",
+  "செத்து", "சாகப்போ", "கொலை", "அடிக்கிற", "அடிதடி", "தீ விபத்து", "தீப்பிடி",
+  "எரியுது", "ஆம்புலன்ஸ்", "மருத்துவமனை", "காப்பாத்", "அபாயம்",
   // Tanglish / English
   "emergency", "ambulance", "bleeding", "unconscious", "heart attack",
   "suicide", "dying", "attacked", "assault", "fire accident", "help me",

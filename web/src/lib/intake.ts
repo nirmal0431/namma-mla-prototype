@@ -20,6 +20,7 @@ import { citizens, issues, tickets, statusEvents, ticketAttachments, pendingInta
 import type { GrievanceFacts } from "@/db/schema";
 import { nextReferenceCode, parseReferenceCode } from "@/lib/reference-code";
 import { categorizeSmart } from "@/lib/categorize-llm";
+import { categorize } from "@/lib/categorize";
 import { dedupTicket } from "@/lib/dedup";
 import { classifyInbound, isEmergency } from "@/lib/safety";
 import { transcribe } from "@/lib/asr/sarvam";
@@ -130,18 +131,35 @@ export async function handleInbound(msg: NormalizedInbound): Promise<IntakeOutco
   // ticket instead of reopening a closed one.
   const recent = await recentOpenTicketFor(citizen.citizenId);
   if (recent) {
-    // A photo follow-up stores the image on the existing ticket; its caption (if
-    // any) is appended as a note. Text/voice follow-ups append their content.
-    if (msg.kind === "image") {
-      await storeTicketImage(recent.id, recent.referenceCode, msg);
+    // F1 guard: a follow-up that is itself a CONFIDENT grievance in a DIFFERENT
+    // category is a new problem, not an elaboration of the open ticket — mint a
+    // fresh ticket instead of folding it in (folding would hide e.g. an
+    // electricity report inside a water ticket, invisible to staff). Judged only
+    // on text/caption we can categorise now with the keyword matcher (no network);
+    // voice notes and bare photos carry no such signal here and still attach.
+    const followUpText =
+      msg.kind === "text" || msg.kind === "image" ? msg.text : undefined;
+    const followUpCat = followUpText ? categorize(followUpText).category : null;
+    const isDifferentGrievance =
+      followUpCat !== null &&
+      followUpCat !== "other" &&
+      followUpCat !== recent.category;
+
+    if (!isDifferentGrievance) {
+      // A photo follow-up stores the image on the existing ticket; its caption (if
+      // any) is appended as a note. Text/voice follow-ups append their content.
+      if (msg.kind === "image") {
+        await storeTicketImage(recent.id, recent.referenceCode, msg);
+      }
+      const note = await contentText(msg);
+      if (note) await attachNote(recent.id, note);
+      await sendText(msg.from, t.followUpAttached(recent.referenceCode), {
+        templateKey: "follow_up_attached",
+        ticketId: recent.id,
+      });
+      return { action: "attached", referenceCode: recent.referenceCode };
     }
-    const note = await contentText(msg);
-    if (note) await attachNote(recent.id, note);
-    await sendText(msg.from, t.followUpAttached(recent.referenceCode), {
-      templateKey: "follow_up_attached",
-      ticketId: recent.id,
-    });
-    return { action: "attached", referenceCode: recent.referenceCode };
+    // Different-category grievance → fall through to a brand-new ticket below.
   }
 
   return createGrievance(citizen.citizenId, msg, citizen.firstContact);

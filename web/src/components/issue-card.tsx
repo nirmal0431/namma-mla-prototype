@@ -428,7 +428,7 @@ function MergeControl({ issueId }: { issueId: string }) {
                     onClick={() => merge(c.id)}
                     className="min-h-[36px] w-full cursor-pointer rounded-md border border-border bg-surface px-2 py-1 text-left text-xs transition-colors hover:bg-teal-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
                   >
-                    <span className="text-muted">{c.reportCount} reports · </span>
+                    <span className="text-muted">{c.reportCount} report{c.reportCount === 1 ? "" : "s"} · </span>
                     {c.summary}
                   </button>
                 </li>

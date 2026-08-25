@@ -7,6 +7,8 @@
 // can prove exactly what was sent. English glosses are comments for us, never
 // sent.
 
+import { officeName } from "@/lib/config";
+
 export type TemplateKey =
   | "greeting" // first contact, explains what the number does
   | "confirmation" // receipt + ticket ID + forward-to-check, sent within 10s (no locality Q follows)
@@ -44,8 +46,8 @@ export type TemplateKey =
 // informational welcome: what the line is, and that voice or text both work.
 export function greeting(): string {
   return [
-    "வணக்கம்! இது அலுவலகத்தின் புகார் பதிவு எண்.",
-    "தமிழில் குரல் பதிவாகவோ எழுத்தாகவோ புகார் அளிக்கலாம்.",
+    `வணக்கம்! இது ${officeName()} புகார் பதிவு எண்.`,
+    "தண்ணீர், மின்சாரம், சாலை, சாக்கடை போன்ற பொதுச் சிக்கல்களை இங்கே தமிழில் குரல் பதிவாகவோ எழுத்தாகவோ அளிக்கலாம்.",
   ].join("\n");
 }
 
@@ -188,7 +190,9 @@ export function emergencyNotice(): string {
 // user doesn't type the code back; see the status-check-forward finding).
 export function nonGrievanceReply(): string {
   return [
-    "வணக்கம்! புகார் பதிவு செய்ய, உங்கள் பிரச்சினையை தமிழில் குரல் பதிவாகவோ எழுத்தாகவோ அனுப்பவும்.",
+    `வணக்கம்! இது ${officeName()} புகார் பதிவு சேவை எண்.`,
+    "தண்ணீர், மின்சாரம், சாலை, சாக்கடை போன்ற பொதுச் சிக்கல்களை இங்கே பதிவு செய்யலாம்.",
+    "புகார் அளிக்க, உங்கள் பிரச்சினையை தமிழில் குரல் பதிவாகவோ எழுத்தாகவோ அனுப்பவும்.",
     "ஏற்கனவே புகார் அளித்திருந்தால், நிலையை அறிய அந்த உறுதிப்படுத்தல் செய்தியை எங்களுக்கு Forward செய்யுங்கள்.",
   ].join("\n");
 }

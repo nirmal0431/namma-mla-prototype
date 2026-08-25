@@ -435,6 +435,30 @@ describe("handleInbound — follow-up attach vs new ticket", () => {
     expect(await outboundByTemplate("follow_up_attached")).toHaveLength(1);
   });
 
+  it("mints a NEW ticket when a follow-up is a different-category grievance (F1)", async () => {
+    // A water report, then an electricity report seconds later. The electricity
+    // message is a distinct problem, not an elaboration — it must NOT be folded
+    // into the water ticket (which would hide it from staff).
+    const created = await handleInbound(textMsg("+919810000001", "தண்ணீர் வரலை"));
+    expect(created).toMatchObject({ action: "created", category: "water" });
+
+    const out = await handleInbound(textMsg("+919810000001", "மின்சாரம் இல்லை"));
+
+    expect(out).toMatchObject({ action: "created", category: "electricity" });
+    expect(await allTickets()).toHaveLength(2);
+    expect(await outboundByTemplate("follow_up_attached")).toHaveLength(0);
+  });
+
+  it("still attaches a same-category follow-up (the F1 guard is category-specific)", async () => {
+    const created = await handleInbound(textMsg("+919810000001", "தண்ணீர் வரலை"));
+    if (created.action !== "created") throw new Error("unreachable");
+
+    const out = await handleInbound(textMsg("+919810000001", "இன்னும் தண்ணீர் வரலை"));
+
+    expect(out).toEqual({ action: "attached", referenceCode: created.referenceCode });
+    expect(await allTickets()).toHaveLength(1);
+  });
+
   it("starts a fresh ticket when the previous one is already resolved", async () => {
     const created = await handleInbound(textMsg("+919810000001", "ரோட்டுல பள்ளம்"));
     if (created.action !== "created") throw new Error("unreachable");

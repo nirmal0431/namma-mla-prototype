@@ -39,6 +39,14 @@ export function geminiApiKey(): string {
   return process.env.GEMINI_API_KEY ?? "";
 }
 
+// F3: the office identity used in the greeting / non-grievance intro. Neutral
+// and party-neutral by default (no tenancy); a real deployment sets OFFICE_NAME
+// to its own office name in Tamil GENITIVE form (e.g. "… தொகுதி அலுவலகத்தின்") so
+// the bot personalises without a code change and the sentence still reads right.
+export function officeName(): string {
+  return process.env.OFFICE_NAME || "உங்கள் பகுதி அலுவலகத்தின்";
+}
+
 // How long we wait on the classifier before giving up and falling back to the
 // keyword matcher. The citizen already has their TN receipt by the time this
 // runs (it's on the dedup seam, post-confirmation), so a slow model delays only
