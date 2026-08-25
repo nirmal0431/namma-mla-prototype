@@ -52,7 +52,6 @@ function plural(n: number, one: string, many: string): string {
 
 export function ReportBrief({ report }: { report: PeriodReport }) {
   const {
-    label,
     start,
     end,
     received,
@@ -66,6 +65,12 @@ export function ReportBrief({ report }: { report: PeriodReport }) {
   const lastDay = new Date(end.getTime() - 1);
   const quiet = received === 0;
   const accent = quiet ? "var(--status-resolved)" : "var(--teal)";
+  // The "what was loudest" cards show concentration — which locality/problem
+  // dominates. With one locality or a lone report there's nothing to rank (the
+  // brief sentence already says it), so each card appears only at ≥2.
+  const showLocalities = topLocalities.length > 1;
+  const showLoudest = !!loudestCluster && loudestCluster.reports > 1;
+  const showLoudestSection = !quiet && (showLocalities || showLoudest);
 
   return (
     <div className="flex flex-col gap-6">
@@ -107,15 +112,13 @@ export function ReportBrief({ report }: { report: PeriodReport }) {
         className="rounded-2xl border border-border bg-surface p-5 shadow-[var(--shadow-card)] sm:p-6"
         style={{ borderLeftWidth: "4px", borderLeftColor: accent }}
       >
-        <div className="mb-2 flex flex-wrap items-center gap-2">
+        {/* The active period pill already names the window ("This week"), so the
+            card leads with the precise date range instead of repeating the label. */}
+        <div className="mb-2">
           <span
-            className="text-[10px] font-semibold uppercase tracking-[0.14em]"
+            className="text-[11px] font-semibold uppercase tracking-[0.12em] tabular-nums"
             style={{ color: accent }}
           >
-            {label}
-          </span>
-          <span className="h-[3px] w-[3px] rounded-full bg-muted" aria-hidden />
-          <span className="text-xs tabular-nums text-muted">
             {fmtDay(start)} – {fmtDay(lastDay)}
           </span>
         </div>
@@ -180,8 +183,10 @@ export function ReportBrief({ report }: { report: PeriodReport }) {
         />
       </div>
 
-      {/* Where the window's pressure sat. Hidden entirely on a quiet window. */}
-      {!quiet && (topLocalities.length > 0 || loudestCluster) && (
+      {/* Where the window's pressure sat — only when there's concentration to
+          show (≥2 localities to rank, or a real cluster). Hidden on a quiet
+          window, and when a lone report already reads off the brief sentence. */}
+      {showLoudestSection && (
         <section aria-labelledby="loudest-heading" className="flex flex-col gap-3">
           <h3
             id="loudest-heading"
@@ -190,8 +195,8 @@ export function ReportBrief({ report }: { report: PeriodReport }) {
             What was loudest this period
           </h3>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            {topLocalities.length > 0 && (
+          <div className={"grid gap-3 " + (showLocalities && showLoudest ? "sm:grid-cols-2" : "")}>
+            {showLocalities && (
               <div className="rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
                 <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
                   Most-reporting localities
@@ -220,7 +225,7 @@ export function ReportBrief({ report }: { report: PeriodReport }) {
               </div>
             )}
 
-            {loudestCluster && (
+            {showLoudest && loudestCluster && (
               <div className="rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
                 <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
                   Single loudest problem
