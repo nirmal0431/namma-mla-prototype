@@ -26,6 +26,51 @@
 
 Each row = send from a real phone, watch the dashboard + the reply bubble. The 5 core paths were proven earlier; re-prove them against the *current* deployed build.
 
+### §A.0 — Setup for the 3-phone session
+
+**Two DIFFERENT allow-lists — don't confuse them:**
+1. **Meta recipient list** (Meta side): the bot is a Cloud API *test* number, so Meta only delivers replies to phones you've **added + OTP-verified** in the WhatsApp API setup ("To" numbers). **Add all 3 test phones there first**, or their inbound creates a ticket but the reply never arrives.
+2. **`DEMO_ALLOWLIST`** (our side, Railway env): comma-separated **E.164 with leading `+`**, no spaces — e.g. `+91XXXXXXXXXX,+91YYYYYYYYYY`. Exact string match against the normalized inbound. Empty = gate OFF (everyone mints).
+
+**Number roles** (label your phones 📱A / 📱B / 📱C):
+| Phone | Role | On DEMO_ALLOWLIST? |
+|---|---|---|
+| 📱A | New citizen — full onboarding, voice, status-by-forward | ✅ yes |
+| 📱B | Duplicate + reuse | ✅ yes |
+| 📱C | Gate refusal + emergency, THEN photos | ❌ start OFF → add later |
+
+- **Ideal:** at least 📱A has **never messaged the bot** (else it reuses its known locality and skips the pending/onboarding flow). If all 3 are already known, clear one (scoped-delete script, run by owner; TN counter is preserved so codes never reuse).
+- **Note the WhatsApp locale** of the test phones: the status line says the English word "Forward"; a Tamil-locale phone's button reads முன்னனுப்பு (open follow-up).
+
+**Initial env:** `DEMO_ALLOWLIST = +A,+B` (📱C deliberately off). Wait for the Railway redeploy before sending.
+
+### §A — Test rounds (in order)
+
+**Round 1 — Gate + safety (📱C, OFF allowlist)**
+- [ ] 📱C sends a normal grievance → **demo refusal → CM Helpline 1100, NO ticket**.
+- [ ] 📱C sends an emergency-text (e.g. accident/fire) → **108/112 reply** (text emergencies route for everyone, before the gate).
+
+**Round 2 — New-citizen onboarding (📱A)**
+- [ ] 📱A sends "தண்ணீர் வரலை" (no area) → **pending, NO TN**, tap-or-speak locality list.
+- [ ] Tap உத்திரமேரூர் → **ticket mints**, TN + confirmation + Forward line.
+- [ ] (alt) tap escape → **voice note** of the village → mints (voice/ASR path).
+- [ ] 📱A **forwards** its confirmation bubble → **Tamil status, NO new ticket**.
+
+**Round 3 — Dedup + reuse (📱B)**
+- [ ] 📱B sends same category+locality as 📱A → **folds, count 2**, keeps own TN, not told.
+- [ ] 📱B sends a 2nd grievance, different category, NO area → **instant located** via reuse (no locality Q).
+
+**Round 4 — Photos + AI (add 📱C: set `DEMO_ALLOWLIST = +A,+B,+C`, wait for redeploy)**
+- [ ] 📱C captioned photo → categorised grievance + attachment thumbnail.
+- [ ] 📱C bare photo → "Other" needs-review ticket.
+- [ ] 📱C another photo on the open ticket → **attaches** (follow-up).
+
+**Throughout — dashboard (owner + I watch live)**
+- [ ] Each ticket appears; **AI-read panel** shows bilingual `ai_summary` (INTAKE_LLM=1).
+- [ ] 📱A+📱B water cluster → expand → **Generate cluster brief** → deterministic bilingual brief.
+- [ ] Change cluster status → both citizens get the Tamil update; **rate-limit** holds (no double-send).
+- [ ] **Split** 📱B back out → separate issue; **merge** back.
+
 ### A1 — Intake paths
 - [ ] **New citizen, text, area named** → instant located ticket, Tamil confirmation + Forward line, correct category/locality. (prevention path)
 - [ ] **New citizen, text, NO area** → held as `pending_intakes`, **no TN**, gets the tap-or-speak locality list (9 localities + "என் ஊர் இங்கே இல்லை" escape row).
@@ -145,4 +190,24 @@ Candidate gaps to assess (decide per item: add test / accept / defer):
 
 | # | Area | What happened | Expected | Severity | Status |
 |---|------|---------------|----------|----------|--------|
-|   |      |               |          |          |        |
+| F1 | Intake · follow-up window | A different-category grievance (electricity) sent ~3 min after a water ticket (TN-2895) was folded into that ticket as a follow-up ("added to TN-2895"), not opened as a new ticket. Citizen thinks they filed electricity; staff see no electricity issue. | Debatable: a clearly different category within the 10-min window arguably should mint a new ticket, not attach. | Medium (product decision) | Open — flagged 22 Aug live test |
+| F2 | Insights · copy | Credit line reads "**1 reports** the office didn't have to handle twice" — plural noun with a singular count. | "1 report" (singular) when count == 1. | Low (copy polish) | Open — flagged 22 Aug live test |
+| F3 | Intake · copy (enhancement) | A bare "Hi" hits `nonGrievanceReply`, which has no identity line — it opens straight with "send your problem," so a "Hi"-first citizen never learns what the number is. | Add a 2-line intro (what this number is + what you can report: water/electricity/roads/drainage) before the how-to; align `greeting()` to match. Keep neutral ("your area office") + add an `OFFICE_NAME` config value for real deployments. Owner-approved copy 22 Aug. | Medium (onboarding UX) | Open — batch |
+| F4 | Safety · emergency matcher (`safety.ts` `EMERGENCY_HINTS`) | "உயிருக்கு ஆபத்து, உதவி செய்யுங்கள்" was NOT detected as emergency (`isEmergency=false`). Cause: the hint "உயிர்" carries the pulli (ர்) so inflected forms (உயிருக்கு / உயிரை / உயிரோட) don't substring-match; and "ஆபத்து"/"உதவி" aren't in the list. In prod (gate off) this life-safety message would become an "Other" grievance ticket instead of routing to 108/112 — the exact false-negative the module warns is "the costly one". | **DECISION 25 Aug — layer LLM on keywords, don't replace.** (1) NOW: widen `EMERGENCY_HINTS` — shorten "உயிர்"→"உயிர" (catch inflections, like ஆபத்து→ஆபத்), add "ஆபத்து"/"ஆபத்"/"அவசர"/"காப்பாத்"; weigh "உதவி" carefully. (2) THEN, with the Gemini work: add a gated LLM emergency check **OR-combined** with keywords — `isEmergency = keywordMatch OR (SAFETY_LLM on AND llmSaysEmergency)`. Keyword stays the always-on/offline floor; LLM raises recall; union (either fires → emergency) because a false positive is cheap. LLM off/failed/throttled → keyword-only, still safe. Provider-agnostic (Gemini→Claude), prompt tuned to genuine threat-to-life only (same discipline that killed the urgency false-positives). NB: emergency runs BEFORE the demo gate, so the LLM call is early — watch the 15 req/min free-tier cap (keyword covers throttling). | **HIGH (safety)** — keyword widen first, LLM layer with Gemini work | Open — flagged 22 Aug live test |
+| F5 | ASR · Sarvam on prod | A real WhatsApp Tamil voice note ("தண்ணீர் மூணு நாளா வரலை") came back with an EMPTY transcript (conf 0, needs_review) on prod — Sarvam returned no text. Audio fetch + Supabase storage worked (9.5KB stored); the pending/needs_review flow degraded gracefully (nothing lost). But the voice-first core promise silently fails. `callSarvam` swallows the HTTP error (returns empty on any non-OK without logging), so prod logs don't show the status; most likely Sarvam credits exhausted / key invalid. | (a) Check the Sarvam dashboard — credits/key validity — and top up or regenerate. (b) Add error LOGGING in `callSarvam` so a future failure is diagnosable, not silent. (c) Strong evidence to **prioritise the Gemini-ASR migration** (`docs/ideas/gemini-asr-migration.md`). Also note `.env.local` has no `SARVAM_API_KEY`, so local voice intake can't be tested either. **UPDATE 25 Aug:** owner regenerated the Sarvam key + redeployed — STILL empty (tested on 📱B too). Sarvam STT fails consistently (account/plan or OGG-Opus format, not just a stale key). **DECISION: stop chasing Sarvam; the fix is the Gemini-ASR migration** (`docs/ideas/gemini-asr-migration.md`), now promoted from "planned" to the accepted ASR fix. Graceful degradation (audio + needs_review) confirmed working, so voice is safe-but-untranscribed until Gemini lands. | **HIGH (core path)** — Gemini ASR is the fix | Open — resolve via Gemini migration |
+
+| F6 | Status fan-out · rate-limit granularity | Fan-out is per-TICKET, so a citizen with multiple tickets in one cluster gets N near-identical status updates (📱B has 2 tickets in the cluster → got 2 "in progress" messages for one staff action). | Consider de-duping fan-out per citizen (one update per citizen per status change), or keep per-ticket by design. Minor; rate-limit already caps repeats to 1/ticket/hour. | Low | Open — flagged 25 Aug (also confirms F2 "1 reports" in the merge candidate list) |
+
+## §G · Batch changes to apply after the sweep (owner-directed: no mid-sweep churn)
+
+One PR at the end, then commit the pending CONTEXT.md update as `docs(context)`:
+- [ ] **F4 (do first — safety)** — widen `EMERGENCY_HINTS` for inflected/uncovered emergency phrasings.
+- [ ] **F1** — decide/implement follow-up-window category guard.
+- [ ] **F2** — "1 report" singular in Insights.
+- [ ] **F3** — intro copy for `nonGrievanceReply` + align `greeting()` + `OFFICE_NAME` config (neutral default "your area office").
+- [ ] Commit the uncommitted **CONTEXT.md** checkpoint.
+- [ ] **Delete** the throwaway prod pollers `web/scripts/_verify_live.ts` + `_ai.ts` (keep `clear-test-numbers.ts` only if still handy).
+- [ ] Reset `DEMO_ALLOWLIST` to its intended post-test state.
+- [ ] Re-run `npm test` + tsc + lint + `next build`; CI green.
+
+*(Planned but separate track: the Gemini-ASR migration — `docs/ideas/gemini-asr-migration.md`.)*
