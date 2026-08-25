@@ -32,7 +32,7 @@ export function OfficeIntelligenceView({ data }: { data: OfficeIntelligence }) {
           id="ledger-heading"
           en="Work your office has done"
           ta="உங்கள் அலுவலகம் செய்த வேலை"
-          hint="Every figure counts work completed — reports heard, duplicates consolidated, grievances acted on and resolved."
+          hint="Every figure here is work your office has completed."
         />
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -70,21 +70,14 @@ export function OfficeIntelligenceView({ data }: { data: OfficeIntelligence }) {
           />
         </div>
 
-        {/* The two credit lines the tiles can't carry on their own. */}
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <Callout
-            headline={`${data.duplicatesFolded} report${data.duplicatesFolded === 1 ? "" : "s"} the office didn't have to handle twice`}
-            body="Auto-dedup folded repeat reports of the same problem into one queue — so the same broken road is worked once, not once per caller."
-          />
-          <Callout
-            headline={
-              data.medianFirstResponseDays === null
-                ? "First responses begin as soon as issues are actioned"
-                : `${formatDays(data.medianFirstResponseDays)} to first response, typically`
-            }
-            body="Median time from a grievance arriving to the office moving it off “received” — the moment a citizen gets their first status update."
-          />
-        </div>
+        {/* The one credit fact the tiles don't already carry: how quickly the
+            office reaches a new grievance. The dedup story is already the
+            "Consolidated issues" tile, so it's no longer repeated as a card. */}
+        <p className="mt-3 text-sm text-muted">
+          {data.medianFirstResponseDays === null
+            ? "First responses begin as soon as an issue is actioned."
+            : `Typically ${formatDays(data.medianFirstResponseDays)} to a citizen's first status update.`}
+        </p>
       </section>
 
       {/* --- Locality breakdown --------------------------------------------- */}
@@ -93,7 +86,7 @@ export function OfficeIntelligenceView({ data }: { data: OfficeIntelligence }) {
           id="wards-heading"
           en="Where the pressure is"
           ta="எங்கே அதிக அழுத்தம்"
-          hint="Localities ranked by how many reports they've generated, with the single loudest problem in each — the thing being reported the most."
+          hint="Localities ranked by report volume, with the loudest problem in each."
         />
 
         {data.wards.length === 0 ? (
@@ -278,15 +271,6 @@ function LedgerTile({
         <span className="transition-transform group-hover:translate-x-0.5" aria-hidden>→</span>
       </p>
     </Link>
-  );
-}
-
-function Callout({ headline, body }: { headline: string; body: string }) {
-  return (
-    <div className="rounded-2xl border border-teal/25 bg-teal-tint/60 px-4 py-3.5">
-      <p className="text-sm font-semibold leading-snug text-foreground">{headline}</p>
-      <p className="mt-1 text-xs leading-relaxed text-muted">{body}</p>
-    </div>
   );
 }
 
