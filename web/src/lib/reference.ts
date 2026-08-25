@@ -109,3 +109,20 @@ export function closeReasonLabel(key: string | null | undefined): string {
 export function ageInDays(from: Date): number {
   return Math.floor((Date.now() - from.getTime()) / (24 * 60 * 60 * 1000));
 }
+
+// When a report was received, in the office's wall clock (IST). Used on the
+// ticket detail so staff can see the exact date + time a grievance came in,
+// not just the "Nd" age. e.g. "22 Aug 2026, 3:45 PM".
+const RECEIVED_FMT = new Intl.DateTimeFormat("en-IN", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+  timeZone: "Asia/Kolkata",
+});
+export function formatReceivedIST(at: Date): string {
+  // en-IN renders the meridiem lowercase ("pm"); uppercase it for the UI.
+  return RECEIVED_FMT.format(at).replace(/\b(am|pm)\b/i, (m) => m.toUpperCase());
+}

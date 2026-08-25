@@ -11,6 +11,7 @@ import {
   statusLabel,
   closeReasonLabel,
   ageInDays,
+  formatReceivedIST,
 } from "@/lib/reference";
 import {
   setIssueStatus,
@@ -153,7 +154,12 @@ export function IssueCard({
               {singleCode}
             </span>
           )}
-          <span className="w-7 text-right text-xs tabular-nums text-muted">{age}d</span>
+          <span
+            title={`Received ${formatReceivedIST(issue.createdAt)}`}
+            className="w-7 text-right text-xs tabular-nums text-muted"
+          >
+            {age}d
+          </span>
           <span
             className={
               "text-muted transition-transform duration-200 " +
@@ -186,10 +192,15 @@ export function IssueCard({
             <ClusterBrief issue={issue} />
           )}
           <div className="mt-4">
-            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
-              {issue.tickets.length} constituent{" "}
-              {issue.tickets.length === 1 ? "ticket" : "tickets"}
-            </p>
+            {/* The issue→ticket nesting only earns its chrome for a real
+                cluster. For a solo issue the count label + card-in-card just
+                repeat the header (code, phone, message), so we drop the label
+                and flatten the single ticket (see `solo` in TicketItem). */}
+            {issue.tickets.length > 1 && (
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
+                {issue.tickets.length} constituent tickets
+              </p>
+            )}
             {/* Cap tall clusters (e.g. the 43-report water issue) so the
                 detail scrolls within itself instead of pushing the rest of
                 the queue far down the page. Short lists stay unscrolled. */}
@@ -202,7 +213,12 @@ export function IssueCard({
               }
             >
               {issue.tickets.map((t) => (
-                <TicketItem key={t.id} ticket={t} canSplit={issue.tickets.length > 1} />
+                <TicketItem
+                  key={t.id}
+                  ticket={t}
+                  canSplit={issue.tickets.length > 1}
+                  solo={issue.tickets.length === 1}
+                />
               ))}
             </ul>
           </div>
@@ -595,7 +611,7 @@ function AiRead({
         <p className="text-sm leading-snug text-foreground">{summary}</p>
       )}
       {shownFacts.length > 0 && (
-        <dl className="mt-1.5 grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
+        <dl className="mt-1.5 flex flex-wrap gap-x-6 gap-y-1">
           {shownFacts.map((f) => (
             <div key={f.key} className="flex gap-1.5 text-xs">
               <dt className="shrink-0 font-medium uppercase tracking-[0.06em] text-muted">
@@ -650,7 +666,17 @@ function PhotoStrip({ attachments }: { attachments: TicketRow["attachments"] }) 
   );
 }
 
-function TicketItem({ ticket, canSplit }: { ticket: TicketRow; canSplit: boolean }) {
+function TicketItem({
+  ticket,
+  canSplit,
+  solo = false,
+}: {
+  ticket: TicketRow;
+  canSplit: boolean;
+  // The only ticket in its issue: the card header already shows the code and
+  // phone, so we flatten the nested card and hide those repeats.
+  solo?: boolean;
+}) {
   const [pending, start] = useTransition();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(ticket.transcript ?? ticket.rawText ?? "");
@@ -674,19 +700,35 @@ function TicketItem({ ticket, canSplit }: { ticket: TicketRow; canSplit: boolean
     });
   }
 
+  // Flatten to a borderless block when solo (the header is the card), but keep
+  // the bordered/tinted treatment whenever the ticket needs review — that state
+  // must stay visually distinct even for a single-ticket issue.
+  const framed = !solo || ticket.needsReview;
+  // The meta row carries per-ticket signals (review/edited/confidence) plus the
+  // code + phone. Solo hides the code + phone (header shows them); the row only
+  // renders if something is left to show.
+  const received = formatReceivedIST(ticket.createdAt);
+
   return (
     <li
       className={
-        "rounded-lg border px-3 py-2 " +
-        (ticket.needsReview
-          ? "border-gold bg-gold-tint/50"
-          : "border-border bg-background")
+        framed
+          ? "rounded-lg border px-3 py-2 " +
+            (ticket.needsReview
+              ? "border-gold bg-gold-tint/50"
+              : "border-border bg-background")
+          : ""
       }
     >
       <div className="flex items-center gap-2">
-        <span className="shrink-0 whitespace-nowrap font-mono text-xs font-medium text-foreground">
-          {ticket.referenceCode}
-        </span>
+        {!solo && (
+          <span className="shrink-0 whitespace-nowrap font-mono text-xs font-medium text-foreground">
+            {ticket.referenceCode}
+          </span>
+        )}
+        {/* Exact received date + time (IST) — the "when did this come in"
+            detail, shown for every query, solo or in a cluster. */}
+        <span className="text-[11px] text-muted">Received {received}</span>
         {ticket.needsReview && (
           <span className="rounded-full bg-gold-dark px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[color:var(--background)]">
             Needs review
@@ -700,9 +742,11 @@ function TicketItem({ ticket, canSplit }: { ticket: TicketRow; canSplit: boolean
             {Math.round(ticket.asrConfidence * 100)}% conf
           </span>
         )}
-        <span className="ml-auto text-[11px] text-muted">
-          {ticket.phoneE164 ?? ""}
-        </span>
+        {!solo && (
+          <span className="ml-auto text-[11px] text-muted">
+            {ticket.phoneE164 ?? ""}
+          </span>
+        )}
       </div>
 
       {editing ? (
