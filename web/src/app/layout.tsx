@@ -26,8 +26,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Namma MLA — Office dashboard",
-  description: "Staff dashboard for constituency grievances (demo).",
+  title: "Sevi — Office dashboard",
+  description: "Staff dashboard for civic grievances (demo).",
 };
 
 // Stamp the theme before first paint so SSR-dark never flashes to light.

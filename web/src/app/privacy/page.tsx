@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — Namma MLA",
+  title: "Privacy Policy — Sevi",
   description:
-    "How the Namma MLA constituency grievance service handles WhatsApp messages and personal data.",
+    "How the Sevi civic grievance service handles WhatsApp messages and personal data.",
 };
 
 const UPDATED = "12 August 2026";
@@ -20,14 +20,14 @@ export default function PrivacyPage() {
           Privacy Policy
         </h1>
         <p className="mt-1 text-sm text-muted">
-          Namma MLA — constituency grievance service · Last updated {UPDATED}
+          Sevi — civic grievance service · Last updated {UPDATED}
         </p>
       </div>
 
       <div className="space-y-6 text-sm leading-relaxed text-foreground">
         <p>
-          Namma MLA is a WhatsApp-based service that lets residents of a
-          constituency report civic grievances (such as water, electricity,
+          Sevi is a WhatsApp-based service that lets residents of a
+          local area report civic grievances (such as water, electricity,
           roads, drainage, ration, pension, and certificate issues) to their
           representative&apos;s office. This policy explains what information we
           collect when you message the service and how we use it.

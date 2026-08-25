@@ -10,6 +10,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { SeviMark } from "./brand";
 
 const NAV = [
   { key: "dashboard", label: "Dashboard", href: "/", icon: IconDashboard },
@@ -37,11 +38,14 @@ export function SidebarContent() {
     <>
       <div className="flex items-center gap-3 px-5 py-5">
         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-tint text-teal">
-          <IconMark />
+          <SeviMark size={22} />
         </span>
         <div className="leading-tight">
-          <p className="font-display text-[15px] font-semibold text-foreground">
-            Namma MLA
+          <p className="flex items-baseline gap-1.5 font-display text-[15px] font-semibold text-foreground">
+            Sevi
+            <span className="font-tamil text-[12px] font-normal text-muted">
+              செவி
+            </span>
           </p>
           <p className="text-[11px] uppercase tracking-[0.14em] text-muted">
             Office system
@@ -87,13 +91,6 @@ export function SidebarContent() {
   );
 }
 
-function IconMark() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M3 8 10 3.5 17 8M4.5 8v7M8 8v7M12 8v7M15.5 8v7M3 17h14" />
-    </svg>
-  );
-}
 function IconDashboard() {
   return (
     <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
