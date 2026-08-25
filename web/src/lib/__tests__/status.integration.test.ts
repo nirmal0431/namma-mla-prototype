@@ -156,6 +156,21 @@ describe("applyIssueStatus — fan-out", () => {
       expect(msgs[0].renderedBody.length).toBeGreaterThan(0);
     }
   });
+
+  it("sends only ONE update to a citizen with several tickets in the cluster (F6)", async () => {
+    // One citizen filed twice; both reports landed in the same cluster. A single
+    // status change must reach them ONCE, not once per ticket.
+    const issue = await addIssue({});
+    const citizenId = await seedCitizen();
+    const t1 = await addTicket(citizenId, issue.id);
+    const t2 = await addTicket(citizenId, issue.id);
+
+    await applyIssueStatus(issue.id, "in_progress", null, "system");
+
+    const total =
+      (await outboundFor(t1.id)).length + (await outboundFor(t2.id)).length;
+    expect(total).toBe(1);
+  });
 });
 
 describe("applyIssueStatus — rate limit (one per ticket per hour)", () => {

@@ -16,7 +16,7 @@
 //  - Merge/split do NOT call this — from a citizen's side a merge changes
 //    nothing and they are never told (CONTEXT.md), so those stay silent.
 
-import { and, eq, gte } from "drizzle-orm";
+import { and, eq, gte, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { citizens, issues, outboundMessages, statusEvents, tickets } from "@/db/schema";
 import { CLOSE_REASONS, STATUSES, type Status } from "@/lib/reference";
@@ -114,23 +114,41 @@ async function notifyStatusUpdate(
 
   const since = new Date(Date.now() - STATUS_UPDATE_RATE_LIMIT_MS);
 
+  // F6: one status update per distinct CITIZEN per change. A citizen who filed
+  // several reports that landed in the same cluster should not receive several
+  // identical "in progress" messages for one staff action. Group by phone, and
+  // rate-limit on the citizen: skip them if ANY of their tickets in this issue was
+  // already messaged within the window.
+  const byPhone = new Map<string, { ticketId: string; referenceCode: string }[]>();
   for (const r of recipients) {
+    const arr = byPhone.get(r.phone) ?? [];
+    arr.push({ ticketId: r.ticketId, referenceCode: r.referenceCode });
+    byPhone.set(r.phone, arr);
+  }
+
+  for (const [phone, ticketsForPhone] of byPhone) {
     const [recent] = await db
       .select({ id: outboundMessages.id })
       .from(outboundMessages)
       .where(
         and(
-          eq(outboundMessages.ticketId, r.ticketId),
+          inArray(
+            outboundMessages.ticketId,
+            ticketsForPhone.map((tk) => tk.ticketId),
+          ),
           eq(outboundMessages.templateKey, "status_update"),
           gte(outboundMessages.createdAt, since),
         ),
       )
       .limit(1);
-    if (recent) continue; // already messaged this ticket within the hour
+    if (recent) continue; // this citizen already got an update within the hour
 
-    await sendText(r.phone, t.statusUpdate(r.referenceCode, status, closeReason), {
+    // Reference one of their tickets (the first) — the update speaks to the
+    // shared problem, not a specific report, so one code is representative.
+    const chosen = ticketsForPhone[0];
+    await sendText(phone, t.statusUpdate(chosen.referenceCode, status, closeReason), {
       templateKey: "status_update",
-      ticketId: r.ticketId,
+      ticketId: chosen.ticketId,
     });
   }
 }

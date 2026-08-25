@@ -25,6 +25,26 @@ describe("isEmergency", () => {
     expect(isEmergency("தண்ணீர் மூணு நாளா வரலை")).toBe(false);
   });
 
+  it("catches inflected உயிர் forms (F4 regression)", () => {
+    // "உயிர்" carries a pulli; the inflected "உயிருக்கு" (danger TO life) must
+    // still match — this exact phrase was missed before the stem was shortened.
+    expect(isEmergency("உயிருக்கு ஆபத்து, உதவி செய்யுங்கள்")).toBe(true);
+    expect(isEmergency("உயிரை காப்பாத்துங்க")).toBe(true);
+  });
+
+  it("flags drowning", () => {
+    expect(isEmergency("குழந்தை தண்ணீரில் மூழ்கிவிட்டது")).toBe(true);
+  });
+
+  it("does NOT keyword-flag a dangerous-infrastructure grievance", () => {
+    // "ஆபத்து"/"விபத்து" appear in ordinary grievances (a dangerous road, an
+    // accident-prone spot). A keyword match would DROP that complaint (emergency
+    // creates no ticket), so these are deliberately left to the LLM layer — the
+    // keyword floor must not fire on them.
+    expect(isEmergency("இந்த சாலை ரொம்ப ஆபத்தானது, சரி செய்யுங்கள்")).toBe(false);
+    expect(isEmergency("இந்த சந்திப்பில் அடிக்கடி விபத்து நடக்குது")).toBe(false);
+  });
+
   it("returns false for empty, null and undefined input", () => {
     expect(isEmergency("")).toBe(false);
     expect(isEmergency(null)).toBe(false);
