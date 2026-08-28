@@ -705,8 +705,9 @@ function TicketItem({
   // must stay visually distinct even for a single-ticket issue.
   const framed = !solo || ticket.needsReview;
   // The meta row carries per-ticket signals (review/edited/confidence) plus the
-  // code + phone. Solo hides the code + phone (header shows them); the row only
-  // renders if something is left to show.
+  // code + phone. When solo, the card header already shows the code (≥md) and
+  // phone (≥sm), so the row surfaces them only at the narrower widths where the
+  // header hides them — never lost on a phone, never doubled on desktop.
   const received = formatReceivedIST(ticket.createdAt);
 
   return (
@@ -721,7 +722,12 @@ function TicketItem({
       }
     >
       <div className="flex items-center gap-2">
-        {!solo && (
+        {solo ? (
+          // Header shows the code only ≥md; surface it here below that.
+          <span className="shrink-0 whitespace-nowrap font-mono text-xs font-medium text-foreground md:hidden">
+            {ticket.referenceCode}
+          </span>
+        ) : (
           <span className="shrink-0 whitespace-nowrap font-mono text-xs font-medium text-foreground">
             {ticket.referenceCode}
           </span>
@@ -742,11 +748,18 @@ function TicketItem({
             {Math.round(ticket.asrConfidence * 100)}% conf
           </span>
         )}
-        {!solo && (
-          <span className="ml-auto text-[11px] text-muted">
-            {ticket.phoneE164 ?? ""}
-          </span>
-        )}
+        {solo
+          ? // Header shows the phone only ≥sm; surface it here below that.
+            ticket.phoneE164 && (
+              <span className="ml-auto text-[11px] text-muted sm:hidden">
+                {ticket.phoneE164}
+              </span>
+            )
+          : (
+              <span className="ml-auto text-[11px] text-muted">
+                {ticket.phoneE164 ?? ""}
+              </span>
+            )}
       </div>
 
       {editing ? (
