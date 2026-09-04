@@ -1,8 +1,9 @@
 // Sevi brand mark — the owner-designed infinity/loop with a solid dot, an
-// endless "listening" loop. Shipped as a static asset (`/sevi-logo.svg`, a
-// cropped copy of the source file) and referenced by <img>, so its weight stays
-// out of the JS bundle. Blue-on-transparent, so it's designed to sit on a
-// light/white tile in BOTH themes — the tile below gives it one.
+// endless "listening" loop. Shipped as a static asset (`/sevi-logo.png`, the
+// owner's art rasterised to a transparent 512px PNG — ~31 KB, vs the 528 KB
+// raster-in-SVG source) and referenced by <img>, so its weight stays out of the
+// JS bundle. Blue-on-transparent, so it's designed to sit on a light/white tile
+// in BOTH themes — the tile below gives it one.
 
 export function SeviMark({
   size = 24,
@@ -14,7 +15,7 @@ export function SeviMark({
   return (
     // eslint-disable-next-line @next/next/no-img-element -- static brand SVG, no next/image optimization wanted
     <img
-      src="/sevi-logo.svg"
+      src="/sevi-logo.png"
       alt=""
       aria-hidden
       width={size}
