@@ -10,7 +10,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SeviMark } from "./brand";
+import { SeviTile } from "./brand";
 
 const NAV = [
   { key: "dashboard", label: "Dashboard", href: "/", icon: IconDashboard },
@@ -37,9 +37,7 @@ export function SidebarContent() {
   return (
     <>
       <div className="flex items-center gap-3 px-5 py-5">
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-tint text-teal">
-          <SeviMark size={22} />
-        </span>
+        <SeviTile size={40} mark={24} />
         <div className="leading-tight">
           <p className="flex items-baseline gap-1.5 font-display text-[15px] font-semibold text-foreground">
             Sevi
