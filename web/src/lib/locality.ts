@@ -43,8 +43,6 @@ export const LOCALITIES: Locality[] = (gazetteer.localities as Locality[]).map((
   aliases: l.aliases ?? [],
 }));
 
-export const LOCALITY_TERM = gazetteer.localityTerm as { en: string; ta: string };
-
 const LOCALITY_BY_ID = new Map(LOCALITIES.map((l) => [l.id, l]));
 
 // Below this we treat the message as naming no locality (staff/fallback handle it).

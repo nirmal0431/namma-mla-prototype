@@ -59,9 +59,6 @@ export type CloseReasonKey = (typeof CLOSE_REASONS)[number]["key"];
 export const URGENCIES = ["normal", "urgent"] as const;
 export type Urgency = (typeof URGENCIES)[number];
 
-export const LANGUAGES = ["ta", "ta_latn", "en", "mixed"] as const;
-export type Language = (typeof LANGUAGES)[number];
-
 // --- Display helpers -----------------------------------------------------
 // Staff-facing UI is bilingual: English label with the Tamil below it. Keys
 // stay stable in the DB; only these lookups turn a key into human text.
