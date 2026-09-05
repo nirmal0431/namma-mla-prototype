@@ -144,6 +144,29 @@ export function IssueCard({
                 {issue.reportCount} reports
               </span>
             )}
+            {/* Priority badge: explains why a NON-urgent issue ranks high (big /
+                stale / safety-mention cluster). Urgent issues already carry the
+                Urgent badge, so we don't double up. Only shows when the priority
+                gate is on (issue.priority is set) and the tier isn't normal. */}
+            {issue.priority &&
+              issue.priority.tier !== "normal" &&
+              issue.urgency !== "urgent" && (
+                <span
+                  title={`Priority: ${issue.priority.reasons.join(" · ")}`}
+                  className={
+                    issue.priority.tier === "critical"
+                      ? "rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[color:var(--background)]"
+                      : "rounded-full bg-teal-tint px-1.5 py-0.5 text-[10px] font-semibold uppercase text-teal"
+                  }
+                  style={
+                    issue.priority.tier === "critical"
+                      ? { backgroundColor: "var(--gold-dark)" }
+                      : undefined
+                  }
+                >
+                  Priority
+                </span>
+              )}
           </div>
         </div>
 

@@ -6,6 +6,8 @@
 
 import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { db } from "@/db";
+import { priorityRankEnabled } from "@/lib/config";
+import { computePriority, byPriority, type Priority } from "@/lib/priority";
 import {
   issues,
   tickets,
@@ -24,6 +26,9 @@ export type TicketRow = typeof tickets.$inferSelect & {
 
 export type IssueWithTickets = typeof issues.$inferSelect & {
   tickets: TicketRow[];
+  // Present only when COPILOT_PRIORITY=1 (priorityRankEnabled). Drives both the
+  // board sort and the priority badge. Undefined = the classic urgent→oldest sort.
+  priority?: Priority;
 };
 
 // All issues with their linked tickets, sorted urgent-first then oldest-first.
@@ -70,18 +75,31 @@ export async function listIssues(): Promise<IssueWithTickets[]> {
     byIssue.set(row.ticket.issueId, list);
   }
 
-  const withTickets: IssueWithTickets[] = issueRows.map((i) => ({
-    ...i,
-    tickets: byIssue.get(i.id) ?? [],
-  }));
+  const rankOn = priorityRankEnabled();
+  const withTickets: IssueWithTickets[] = issueRows.map((i) => {
+    const tks = byIssue.get(i.id) ?? [];
+    return {
+      ...i,
+      tickets: tks,
+      // Deterministic, no network — compute only when the gate is on so the
+      // classic sort (and undefined badge) is byte-for-byte unchanged when off.
+      priority: rankOn
+        ? computePriority({ category: i.category, ward: i.ward, urgency: i.urgency, tickets: tks })
+        : undefined,
+    };
+  });
 
-  const urgentFirstOldestFirst = (a: IssueWithTickets, b: IssueWithTickets) => {
-    const au = a.urgency === "urgent" ? 0 : 1;
-    const bu = b.urgency === "urgent" ? 0 : 1;
-    if (au !== bu) return au - bu;
-    return a.createdAt.getTime() - b.createdAt.getTime();
-  };
-  withTickets.sort(urgentFirstOldestFirst);
+  if (rankOn) {
+    withTickets.sort(byPriority);
+  } else {
+    // Classic sort: urgent first, then oldest first.
+    withTickets.sort((a, b) => {
+      const au = a.urgency === "urgent" ? 0 : 1;
+      const bu = b.urgency === "urgent" ? 0 : 1;
+      if (au !== bu) return au - bu;
+      return a.createdAt.getTime() - b.createdAt.getTime();
+    });
+  }
   return withTickets;
 }
 
