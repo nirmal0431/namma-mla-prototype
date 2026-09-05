@@ -129,7 +129,6 @@ export function IssuesBoard({
         <SummaryChip
           label="Open"
           value={stats.open}
-          dot="var(--teal)"
           active={status === "open"}
           ariaLabel="Show only open issues"
           onClick={() => toggleStatus("open")}
@@ -137,7 +136,6 @@ export function IssuesBoard({
         <SummaryChip
           label="Urgent"
           value={stats.urgent}
-          dot="var(--gold-dark)"
           accentValue="var(--gold)"
           active={urgentOnly}
           ariaLabel="Show only urgent open issues"
@@ -146,7 +144,6 @@ export function IssuesBoard({
         <SummaryChip
           label="Received"
           value={stats.received}
-          dot="var(--status-received)"
           active={status === "received"}
           ariaLabel="Filter to received issues"
           onClick={() => toggleStatus("received")}
@@ -154,7 +151,6 @@ export function IssuesBoard({
         <SummaryChip
           label="In progress"
           value={stats.progress}
-          dot="var(--status-progress)"
           active={status === "in_progress"}
           ariaLabel="Filter to in-progress issues"
           onClick={() => toggleStatus("in_progress")}
@@ -162,7 +158,6 @@ export function IssuesBoard({
         <SummaryChip
           label="Resolved"
           value={stats.done}
-          dot="var(--status-closed)"
           muteValue
           active={RESOLVED_CHIP_ACTIVE.has(status)}
           ariaLabel="Show resolved and closed issues"
@@ -261,8 +256,8 @@ export function IssuesBoard({
 // --- Summary chip -----------------------------------------------------------
 
 // One glanceable status count that doubles as a filter. Reserved palette only:
-// the leading dot carries the status hue; the number is foreground (or muted for
-// a zero / for the receding Resolved pile). Active = teal ring + teal-tint wash.
+// the number is foreground (or muted for a zero / for the receding Resolved
+// pile). Active = teal ring + teal-tint wash.
 function SummaryChip({
   label,
   value,
@@ -274,9 +269,6 @@ function SummaryChip({
 }: {
   label: string;
   value: number;
-  // `dot` retired in the Coinbase re-skin (no status dots); kept optional so the
-  // call sites don't need touching.
-  dot?: string;
   accentValue?: string;
   muteValue?: boolean;
   active?: boolean;

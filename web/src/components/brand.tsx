@@ -5,7 +5,7 @@
 // JS bundle. Blue-on-transparent, so it's designed to sit on a light/white tile
 // in BOTH themes — the tile below gives it one.
 
-export function SeviMark({
+function SeviMark({
   size = 24,
   className,
 }: {
