@@ -66,26 +66,6 @@ export function confirmation(referenceCode: string): string {
   ].join("\n");
 }
 
-// Short receipt used when a locality question is about to follow: reassurance +
-// number only, WITHOUT the "forward to check status" line. That instruction rides
-// on the CLOSING message instead (localitySaved / statusCheckHint), so the last
-// thing the citizen keeps in the thread is the forwardable, actionable one — not
-// a dead-end "locality noted" bubble with no code on it.
-export function confirmationShort(referenceCode: string): string {
-  return [`உங்கள் புகார் பதிவாகிவிட்டது.`, `உங்கள் எண்: ${referenceCode}`].join("\n");
-}
-
-// Closing status-check instruction, sent as the LAST message when the fast
-// receipt was the short (no-forward) variant but no locality question followed —
-// e.g. a voice note whose locality we auto-detected post-ASR. Carries the code so
-// forwarding THIS message checks status.
-export function statusCheckHint(referenceCode: string): string {
-  return [
-    `உங்கள் எண்: ${referenceCode}`,
-    `நிலையை அறிய, இந்தச் செய்தியை எங்களுக்கு Forward செய்யுங்கள்.`,
-  ].join("\n");
-}
-
 // Reply for video / documents / stickers / location. Photos ARE supported since
 // Phase 7 (a captioned photo is a grievance, a bare photo a needs-review ticket),
 // so the accepted list here names text, voice, AND photo — telling a citizen a
@@ -238,16 +218,6 @@ export function cannedReply(key: CannedReplyKey, referenceCode: string): string 
 }
 
 // --- Locality-on-Tap fallback -------------------------------------------
-// Asked right after the receipt when we couldn't recognise the village from the
-// message. Keeps the register-first flow: the ticket already exists; this only
-// enriches its locality. "பகுதி" = locality (the MLA-deployment term).
-export function localityAsk(): string {
-  return [
-    "இந்தப் பிரச்சினை எந்தப் பகுதியில்?",
-    "உங்கள் ஊர்/பகுதியின் பெயரைத் தமிழில் அனுப்பவும்.",
-  ].join("\n");
-}
-
 // Locality-first ticketing: asked to a BRAND-NEW citizen whose grievance we
 // can't locate yet, BEFORE any ticket/TN exists. Acknowledges receipt (so they
 // know it landed) but deliberately gives no number yet — the TN is minted once
@@ -294,18 +264,6 @@ export function localityRetry(): string {
 // Body shown above the tap-list when the typed name matched several villages.
 export function localityChoose(): string {
   return "கீழே உள்ள பட்டியலில் உங்கள் பகுதியைத் தேர்ந்தெடுக்கவும்:";
-}
-
-// Locality recorded on the ticket — the CLOSING message. Names the locality back,
-// then restates the ticket number + the "forward to check status" instruction, so
-// this last bubble is the one the citizen forwards later (parseReferenceCode reads
-// the code out of it).
-export function localitySaved(localityTa: string, referenceCode: string): string {
-  return [
-    `உங்கள் பகுதி பதிவு செய்யப்பட்டது: ${localityTa}.`,
-    `உங்கள் எண்: ${referenceCode}`,
-    `நிலையை அறிய, இந்தச் செய்தியை எங்களுக்கு Forward செய்யுங்கள்.`,
-  ].join("\n");
 }
 
 // Typed name matched nothing; staff will set the locality by hand.
