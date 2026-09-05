@@ -185,3 +185,13 @@ export function copilotEnabled(): boolean {
 // — cap it tighter than intake so a hung request can't leave a spinner stuck;
 // on timeout we fall back to the per-ticket AI reads that are already on screen.
 export const COPILOT_TIMEOUT_MS = 12000;
+
+// Priority-rank gate (docs/ideas/semantic-sense-making.md). Reorders the board
+// by a deterministic priority score instead of the two-level urgent→oldest sort.
+// OFF by default so the queue order is a deliberate, reversible switch a staffer
+// can A/B. Needs NO API key or network — the score is pure arithmetic over data
+// A1 already wrote onto each ticket, so it's gated only to keep the ordering
+// change opt-in. Read at call time. See src/lib/priority.ts.
+export function priorityRankEnabled(): boolean {
+  return process.env.COPILOT_PRIORITY === "1";
+}

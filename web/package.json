@@ -17,6 +17,7 @@
     "verify": "tsx scripts/verify.ts",
     "simulate": "tsx scripts/simulate-inbound.ts",
     "eval:categorize": "tsx scripts/eval-categorize.ts",
+    "eval:dedup": "tsx scripts/eval-dedup.ts",
     "demo": "tsx scripts/demo.ts",
     "test": "vitest run",
     "test:watch": "vitest"
